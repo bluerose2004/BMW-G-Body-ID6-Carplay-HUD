@@ -2,7 +2,7 @@
 
 **English is [below](#english).**
 
-릴리즈의 zip 하나(예: `CPA_own_v4.4.zip`)를 받아 풉니다. 풀면 `CPA_own_v4.4` 폴더가 나오고, 그 안에 설치 스크립트 `carplay-advanced.sh`와 설치 파일 폴더 `plugin/`이 있습니다. 아래에서 `v1.8`은 받은 버전으로 바꿔 읽으십시오.
+릴리즈의 zip 하나(예: `CPA_own_v4.4.zip`)를 받아 풉니다. 풀면 `CPA_own_v4.4` 폴더가 나오고, 그 안에 설치 스크립트 `carplay-advanced.sh`와 설치 파일 폴더 `plugin/`이 있습니다. 아래에서 `v4.4`는 받은 버전으로 바꿔 읽으십시오.
 
 > **처음이라면** [README의 처음 설치하기](../../README.md#처음-설치하기)를 먼저 읽으세요. G바디 iDrive 6에 순정 HUD가 있는 차가 대상입니다.
 
@@ -172,7 +172,9 @@ v4.4부터 됩니다. `설정 → 공통 설정 → 이전 버전으로 되돌�
 
 ## English
 
-Download one release zip (for example `CPA_own_v4.4.zip`) and unzip it. The `CPA_own_v4.4` folder holds the installer `carplay-advanced.sh` and the payload folder `plugin/`. Read `v1.8` below as the version you downloaded.
+Download one release zip (for example `CPA_own_v4.4.zip`) and unzip it. The `CPA_own_v4.4` folder holds the installer `carplay-advanced.sh` and the payload folder `plugin/`. Read `v4.4` below as the version you downloaded.
+
+> **New here?** Read [First install in the README](../../README.en.md#first-install) first. This is for G-body cars with iDrive 6 and the factory HUD.
 
 ### Before you start
 
@@ -181,7 +183,7 @@ Download one release zip (for example `CPA_own_v4.4.zip`) and unzip it. The `CPA
 - An **ENET cable** (OBD to Ethernet), ignition on.
 - Do this parked, never while driving.
 
-The installer backs up every file before it replaces it. This build installs as **iDrive 6, turn-by-turn only (HUD mode)**; directions work from the next CarPlay connection, without a restart.
+The installer backs up every file before it replaces it. This build installs as **iDrive 6, turn-by-turn only (HUD mode)**. Restart the head unit once after installing; the HUD pictures appear after that.
 
 ### Way 1: from a computer (Mac or Linux)
 
@@ -237,11 +239,22 @@ The installer logs in over SSH, checks the head unit, shows what it will do and 
    ```
 
    The `--dry-run` line only checks. Run the last line when it reports no problem.
-6. Reconnect the iPhone.
+6. Restart the head unit. After a first install, the HUD pictures appear only after this.
+
+   ```sh
+   sh carplay-advanced.sh restart
+   ```
+7. When it is back on, connect the iPhone.
 
 ### Way 3: the USB stick alone (updates once v1.5 is installed)
 
 From v1.5 updates need only the car's menu: **no SSH, no computer, no phone app** (HUD-only installs). v1.4 had the same row but it did not work in the car: coming from v1.4, install once with way 1 or 2. Use a stick formatted **FAT32** (an NTFS stick installed but took no logs). Copy the unzipped `CPA_own_v...` folder to the top of it (the nested folder of the zip is fine; with several, the highest version is installed), plug it in with CarPlay connected, press Media/Radio -> CarPlay Advanced Settings -> Install update from USB, wait for the tick (5 s), then press **Restart head unit** on the same page (CarPlay connected). The installer's output is on the stick as `cpa_..._update.log`. **Copy logs to USB** copies the logs to the stick, the four previous starts' too.
+
+### Way 4: from NEXTHUD or another version, the USB stick alone (from v3.3)
+
+- **NEXTHUD** (from v1.0 beta): rename the `CPA_own_v...` folder to `nbtevo-carplay-advanced`, put it at the top of the stick, and use NEXTHUD's own menu row that installs from USB and restarts. NEXTHUD is replaced by this version; if it fails, NEXTHUD is put back. Nothing is installed if a NEXTHUD folder is on the stick too.
+- **PirouetteFlip's version** (from v1.5): as way 3. Do not rename the folder, and do not leave a `CPA_own_v...` folder with a higher number on the stick.
+- Do not switch the ignition off until it is done (1 to 2 minutes).
 
 ### Check
 
@@ -253,7 +266,13 @@ grep -e "personal build" /var/iap/rghook.log
 
 A line with `personal build` and your version means it is running.
 
+### Go back to the version before (menu, from v4.4)
+
+`Setup -> Common settings -> Go back to the version before` returns to the version used just before, without a USB stick. Only while the car stands; your settings are kept. If it fails, the current version stays.
+
 ### Uninstall (back to stock)
+
+**From the menu:** `Setup -> Common settings -> Remove the program`, only while the car stands. **Only switch the features off and restart** brings back factory CarPlay and keeps the menu and your settings; install from USB to use it again. **Remove it all and restart** deletes everything, the backups too. If it fails, nothing is changed. The rest of this section is the way by computer.
 
 One command removes it all: `sh carplay-advanced.sh uninstall`. It does not go back to an earlier version: it takes the menu plugin and its settings folder away, removes the boot script's one line and undoes the links over mm-ipod, Connectivity, carplay.ini and the rest. The system's own files were never overwritten, so after a restart the head unit is as it was before the first install.
 

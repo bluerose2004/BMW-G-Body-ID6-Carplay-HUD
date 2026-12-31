@@ -1,5 +1,7 @@
 # BMW G바디 ID6 카플레이 HUD (CPA_own v4.4)
 
+**한국어** · [English](README.en.md)
+
 아이폰 카플레이의 길 안내(티맵 등)를 BMW 순정 앞유리 HUD에 그림으로 보여 주는 개인 프로젝트입니다.
 
 ![미니맵 모드, 단속 카메라가 다가올 때](docs/images/minimap-highway.png)
