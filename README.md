@@ -1,1 +1,1 @@
-# BMW-G-Body-ID6-Carplay-HUD-
+# BMW-G-Body-ID6-Carplay-HUD-v3.4
