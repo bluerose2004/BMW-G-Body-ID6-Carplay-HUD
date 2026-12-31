@@ -6,36 +6,105 @@
 
 *도로 배경은 가상 그림입니다. 이 문서의 HUD 화면은 프로그램이 그린 예시이고, 지도와 지명은 지어낸 것입니다.*
 
-**[시뮬레이터에서 미리 보기](https://claude.ai/artifact/N3orWunukXBsxB4qgvRgpy)** · [설치 안내](docs/install/INSTALL.md) · [변경 내용](CHANGELOG.md) · [출처와 라이선스](NOTICE)
+**[시뮬레이터에서 미리 보기](https://claude.ai/artifact/N3orWunukXBsxB4qgvRgpy)** · [주요 기능](#주요-기능) · [처음 설치하기](#처음-설치하기) · [자세한 설치 안내](docs/install/INSTALL.md) · [변경 내용](CHANGELOG.md) · [출처와 라이선스](NOTICE)
 
-## 화면
+## 주요 기능
 
-| 미니맵 모드 | AR 모드 |
-|---|---|
-| ![시내 회전](docs/images/minimap-turn.png) | ![AR 모드](docs/images/ar-mode.png) |
-| 고속도로 출구 | 목적지 도착 |
-| ![고속도로 출구](docs/images/minimap-exit.png) | ![목적지 도착](docs/images/minimap-arrival.png) |
+### 세 가지 안내 화면
 
-- **일반, AR, 미니맵 모드**를 경로 안내와 안심주행에 따로 고를 수 있습니다.
-- 평소에는 일반이나 AR 화면을 쓰고, **회전 150m 전이나 도착 300m 전부터만** 미니맵이 나오게 할 수도 있습니다.
-- 차선, 단속 카메라, 도로명, 노래 제목, 남은 시간과 거리를 보여 줍니다.
-- 메뉴에서 USB 업데이트, 로그 저장, 재시작, 삭제를 할 수 있습니다.
+일반, AR, 미니맵 모드를 경로 안내와 안심주행에 따로 고를 수 있습니다. 차선, 도로명, 노래 제목, 남은 시간과 거리도 함께 나옵니다.
+
+<img src="docs/images/feature-modes.png" width="720" alt="일반, AR, 미니맵 모드와 안심주행 화면">
+
+### 미니맵
+
+계속 지도로 볼 수도 있고, 평소에는 일반이나 AR 화면을 쓰다가 회전 150m 전이나 도착 300m 전부터만 지도로 바뀌게 할 수도 있습니다.
+
+<img src="docs/images/feature-minimap.png" width="720" alt="회전, 단속 카메라, 고속도로 출구, 목적지 도착 때의 미니맵">
+
+### 도로 모양을 그대로
+
+<img src="docs/images/feature-roads.png" width="720" alt="고가도로, 지하차도, 터널, 인터체인지 출구, 톨게이트, 고가 옆길">
+
+### 단속과 과속 경고
+
+<img src="docs/images/feature-cameras.png" width="720" alt="단속 카메라, 과속주의, 구간단속 화면">
+
+### 스포츠 게이지와 주차
+
+<img src="docs/images/feature-drive.png" width="720" alt="스포츠, 스포츠 플러스, 후진, 앞으로 주차 화면">
+
+### 메뉴에서 관리
+
+처음 설치한 다음부터는 USB 업데이트, 로그 저장, 재시작, 삭제를 메뉴에서 합니다.
+
+<img src="docs/images/feature-manage.png" width="720" alt="USB 업데이트와 삭제 메뉴">
 
 ## 맞는 차
 
-| 차 | 상태 |
+**G바디 iDrive 6(NBT EVO) 차량이면 모두 적용할 수 있습니다.** G30, G31, G32, G11, G12, G01, G02 등에서 iDrive 6이 들어간 차입니다.
+
+| 필요한 것 | 설명 |
 |---|---|
-| G30 530i, iDrive 6(NBT EVO), 이더넷 계기판, 순정 HUD | 이 차 한 대에 맞춰 만들고 시험했습니다 |
-| 같은 방식의 다른 G바디 | 확인하지 못했습니다 |
-| F바디, MINI, iDrive 7 이상 | 지원하지 않습니다 |
+| iDrive 6 | iDrive 7 이상은 안 됩니다 |
+| 순정 앞유리 HUD | 길 안내 그림이 나오는 곳입니다 |
+| 카플레이 | 차에서 정상 동작해야 합니다 |
+| 아이폰 | 안드로이드 오토에서는 길 안내가 나오지 않습니다 |
 
-**아이폰 카플레이 전용**입니다. 안드로이드 오토에서는 길 안내가 나오지 않습니다.
+F바디와 MINI는 지원하지 않습니다.
 
-## 설치와 업데이트
+> 개발과 실차 시험은 G30 530i 한 대로 했습니다. 다른 G바디는 방식이 같아 적용할 수 있지만 아직 실차로 확인하지 못했으니, 아래 설치 순서의 **점검**을 꼭 먼저 해 보세요. 써 보신 결과는 Issues에 차종과 함께 알려 주시면 도움이 됩니다.
 
-처음 설치하려면 헤드유닛의 SSH가 열려 있어야 합니다. 순서는 [설치 안내](docs/install/INSTALL.md)에 있습니다.
+## 처음 설치하기
 
-이미 다른 버전을 쓰고 있다면 USB로 바꿀 수 있습니다. `CPA_own_v4.3` 폴더를 USB 맨 위에 넣고 메뉴에서 USB 업데이트를 누릅니다.
+처음 한 번만 케이블로 설치합니다. 그다음부터는 USB만으로 업데이트할 수 있습니다.
+
+### 1. 준비물
+
+- 주차한 차 (시동 ON, 설치가 끝날 때까지 끄지 않기)
+- ENET 케이블 (차의 OBD 단자와 컴퓨터를 연결)
+- 컴퓨터 또는 SSH 앱이 있는 휴대폰
+- FAT32로 포맷한 USB 메모리 (Windows나 휴대폰으로 설치할 때)
+- **헤드유닛의 SSH가 열려 있어야 합니다.** 대부분의 차는 처음에 닫혀 있습니다. 여는 방법은 여기서 다루지 않으니, 코딩 업체나 BMW 코딩 카페에서 먼저 준비하세요.
+
+### 2. 설치 파일 받기
+
+[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 `CPA_own_v4.3.zip`을 받아 풉니다. `CPA_own_v4.3` 폴더가 나옵니다.
+
+### 3. 설치
+
+**Mac, Linux:** 케이블을 연결하고 푼 폴더에서 실행합니다.
+
+```bash
+cd CPA_own_v4.3
+sh carplay-advanced.sh install --hud --dry-run    # 점검만 합니다. 아무것도 바꾸지 않습니다
+sh carplay-advanced.sh install --hud              # 점검에 문제가 없으면 설치
+sh carplay-advanced.sh restart                    # 헤드유닛 재시작
+```
+
+**Windows, 휴대폰:** `CPA_own_v4.3` 폴더를 USB 맨 위에 넣어 차에 꽂고, SSH로 접속해서 설치합니다. 명령은 [설치 안내의 방법 2](docs/install/INSTALL.md#방법-2-usb와-ssh로-휴대폰-ssh-앱-또는-windows)를 순서대로 따라 하세요.
+
+점검에서 오류가 나오면 설치하지 말고, 나온 글을 Issues에 올려 주세요.
+
+### 4. 확인
+
+1. 헤드유닛이 다시 켜지면 아이폰 카플레이를 연결합니다.
+2. 티맵에서 목적지를 넣고 안내를 시작합니다.
+3. 앞유리 HUD에 길 안내 그림이 나오면 끝입니다.
+
+설정은 iDrive의 **Media/Radio → CarPlay 고급 설정**에 있습니다. 미니맵은 처음에 꺼져 있으니 `설정 → 안내 모드 설정 → 경로 안내`에서 **미니맵 모드**를 고르세요.
+
+<img src="docs/images/menu.png" width="480" alt="안내 모드 고르기">
+
+### 되돌리기
+
+메뉴의 `설정 → 공통 설정 → 프로그램 삭제`를 누르면 순정 카플레이로 돌아갑니다. 주차 중에만 됩니다.
+
+## 업데이트
+
+`CPA_own_v…` 폴더를 USB 맨 위에 넣고 메뉴에서 **USB로 업데이트 설치**를 누릅니다. USB에 있던 이전 폴더는 먼저 지웁니다.
+
+다른 프로그램을 쓰고 있었다면 폴더 이름을 이렇게 둡니다.
 
 | 지금 쓰는 것 | 폴더 이름 |
 |---|---|
@@ -43,7 +112,7 @@
 | [NEXTHUD](https://github.com/G30-ID6/NEXTHUD) (아이폰용) | `nbtevo-carplay-advanced`로 변경 |
 | [NEXTHUD-AA](https://github.com/sunyruru/nexthud-aa) (안드로이드 오토용) | USB 업데이트로 적용되지 않음 |
 
-다른 버전에서 넘어오는 업데이트는 PC에서 시험했고, 실제 차에서는 확인하지 못했습니다.
+다른 프로그램에서 넘어오는 업데이트는 PC에서 시험했고, 실제 차에서는 확인하지 못했습니다.
 
 ## 주의
 
