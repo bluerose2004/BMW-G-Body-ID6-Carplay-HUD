@@ -69,7 +69,7 @@ F바디와 MINI는 지원하지 않습니다.
 
 ### 2. 설치 파일 받기
 
-[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 `CPA_own_v4.3.zip`을 받아 풉니다. `CPA_own_v4.3` 폴더가 나옵니다.
+[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 `CPA_own_v4.3`으로 시작하는 zip을 받아 풉니다. `CPA_own_v4.3` 폴더가 나옵니다.
 
 ### 3. 설치
 
