@@ -83,7 +83,7 @@ class MenuCarType(unittest.TestCase):
         self.assertEqual([c.get('action') for c in hud.find("hmiStates/hmiState[@id='159']/components")],
 ['1947', '1954', '770', '780'])  # v4.1: guidance modes, common, usual mode, AR mode
         for page, rows in (('1900', ['1910', '1920', '1930']), ('1902', ['760', '672', '2120']), ('1913', ['830', '822', '2130']), ('1923', ['838', '846']),
-                           ('1901', [None, '798', '2012', '568', '572', '654', None, '806', '628', None, '636', '664', '644', None, '120', '147', '2030']), ('2034', ['2050', '2040']),
+                           ('1901', [None, '798', '2012', '568', '572', '654', None, '806', '628', None, '636', '664', '644', None, '120', '147', '2220', '2200', '2030']), ('2204', ['2210']), ('2034', ['2050', '2040']),
                            ('772', [None, '556', '2070', '2080', '2090', '680', '688', '696', '576', None, '560', '612', '620', '704', None, '564', '604']),
                            ('782', [None, '712', '2004', '720', '1996', '736', '744', None, '752', '2060', '2100', '2110', None, '728', '814', '1970'])):
             for a in (app, hud):
@@ -99,7 +99,7 @@ class MenuCarType(unittest.TestCase):
             app = app_of(ROOT / 'plugin' / f)
             self.assertIsNone(app.find("hmiStates/hmiState[@id='81']"), f)
             rows = [(c.tag, c.get('action')) for c in app.find("hmiStates/hmiState[@id='1901']/components")]
-            self.assertEqual(rows[-2:], [('checkbox', '147'), ('button', '2030')], f)   # v5.1: Remove the program under it
+            self.assertEqual(rows[-4:], [('checkbox', '147'), ('checkbox', '2220'), ('button', '2200'), ('button', '2030')], f)   # v5.1: Remove the program under it; v4.4: Go back
             self.assertNotIn('action="108"', ET.tostring(app.find('hmiStates'), encoding='unicode'), f)
         cpm = (ROOT / 'src' / 'cpm.cpp').read_text()
         self.assertIn('{ "debug_log", 147, 148, "CarPlay debug log", false }', cpm)
@@ -200,13 +200,14 @@ class MenuCarType(unittest.TestCase):
         exec(compile((ROOT / 'src' / 'texts.py').read_text().split('LANGS')[0], 'texts', 'exec'), T)
         app = app_of(ROOT / 'plugin' / 'CarPlayMenu.xml')
         M = {m.get('id'): m for m in app.find('models')}; S = {x.get('id'): x for x in app.find('hmiStates')}
-        for st in ('20', '159', '1900', '1901', '1902', '1913', '1923', '772', '782', '121', '2034'):
+        for st in ('20', '159', '1900', '1901', '1902', '1913', '1923', '772', '782', '121', '2034', '2204'):
             for c in S[st].find('components'):
                 if c.get('previewModel') is None: continue
                 for x in S[M[c.get('previewModel')].get('previewState')].find('components'):
                     if x.tag != 'label': continue
                     t = int(M[x.get('model')].get('textId'))
-                    self.assertLessEqual(len(T['KO'][t]), 66, T['KO'][t]); self.assertLessEqual(len(T['TEXTS'][t]), 112, T['TEXTS'][t])
+                    self.assertLessEqual(len(T['KO'][t]) if t != 360 else sum(1 if '가' <= q <= '힣' else .6 for q in T['KO'][t]), 66, T['KO'][t])   # v4.4: 360, the licence: Latin letters, narrower
+                    self.assertLessEqual(len(T['TEXTS'][t]), 112, T['TEXTS'][t])
         self.assertIn('늦게', T['KO'][275])     # 16:05: the turns shown early say why
 
     def test_version_in_the_menu(self):

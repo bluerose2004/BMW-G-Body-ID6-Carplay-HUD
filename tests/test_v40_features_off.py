@@ -86,7 +86,7 @@ class Menu(unittest.TestCase):
         c = (ROOT / 'src/cpm.cpp').read_text(); x = (ROOT / 'plugin/CarPlayMenu-hud.xml').read_text()
         self.assertIn('kActOff = 2050, kModelOff = 2051', c); self.assertIn('self->addHandler(usb::kActOff, d);', c)
         self.assertLess(x.index('action="2050"'), x.index('action="2040"')); self.assertIn('id="2055"', x)
-        self.assertIn('"remove", "off" };', (ROOT / 'src/pipon.h').read_text()); self.assertIn('"USB1 off"', (ROOT / 'plugin/boot.sh').read_text())
+        self.assertIn('"remove", "off", "back" };', (ROOT / 'src/pipon.h').read_text()); self.assertIn('"USB1 off"', (ROOT / 'plugin/boot.sh').read_text())
         self.assertLess(c.index('if (g_off) { logLine("CarPlayMenu: the features'), c.index('hud::learnSetup();  // 1.4.9'))
         self.assertEqual((ROOT / 'plugin/remover.sh').read_text(), (ROOT / 'carplay-advanced.sh').read_text())
 del tr

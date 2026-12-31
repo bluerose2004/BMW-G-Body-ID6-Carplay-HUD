@@ -1177,6 +1177,7 @@ Result: (what the cluster / HUD shows: arrow, distance, street, lanes)"
             say '  Sending the map of the roads (26 MB): this takes a few minutes. Do not unplug.'
             send "$SRC/roadkind.bin" "$STAGE/CarPlayMenu/roadkind.bin"
         fi
+        for item in VERSION BUILD; do if [ -s "$HERE/$item" ]; then send "$HERE/$item" "$STAGE/$item"; fi; done   # v4.4: cpa_build
         [ "$SOFTWARE" != scanned ] || send "$WORK/build.tab" "$STAGE/CarPlayMenu/build.tab"
         ok "Uploaded plugin/ to $STAGE on hu-omap and compared every file."
         args="$args --payload $STAGE/CarPlayMenu --kind $KIND --mode $MODE"
@@ -2093,6 +2094,11 @@ if [ "$ACTION" = install ]; then
         copy_verified "$PAYLOAD/roadkind.bin" "$BACKUP/staged-plugin/roadkind.bin"
         chmod 644 "$BACKUP/staged-plugin/roadkind.bin"
     fi
+    # v4.4, 상허니: which version this is, for "Go back to the version before" (usb.sh back) and its log; not needed to run
+    if [ -s "$PAYLOAD/cpa_build" ]; then cp "$PAYLOAD/cpa_build" "$BACKUP/staged-plugin/cpa_build" 2>/dev/null || :
+    elif [ -s "${PAYLOAD%/*}/VERSION" ]; then
+        echo "CPA_own v$(cat "${PAYLOAD%/*}/VERSION" 2>/dev/null) ($(cat "${PAYLOAD%/*}/BUILD" 2>/dev/null))" > "$BACKUP/staged-plugin/cpa_build" 2>/dev/null || :
+    fi
     if [ "$SOFTWARE" = scanned ]; then           # the scanned addresses (the plugin uses them for this HMI build only)
         copy_verified "$PAYLOAD/build.tab" "$BACKUP/staged-plugin/build.tab"
         chmod 644 "$BACKUP/staged-plugin/build.tab"
@@ -2362,7 +2368,34 @@ fi
 # owner reinstalls a version instead of restoring one). Never originals/ (uninstall needs it), only folders named by their time.
 if [ "$ACTION" = install ] || [ "$ACTION" = uninstall ]; then
     pruned=0
+    # v4.4, 상허니: the same program installed once more is no version to go back to: then the newest earlier backup with another one stays too
+    same_prog() { for f in libCarPlayMenu.so libcpprobe.so librghook.so boot.sh usb.sh; do diff "$1/$f" "$2/$f" >/dev/null 2>&1 || return 1; done; return 0; }
+    # 상허니 (2027-01-01 00:06 "nexthud에서 넘어온 차도 이전버전으로 돌리면 NEXTHuD로 돌아가게 해줘"): NEXTHUD's own update leaves its plugin folder in a backup of its own and
+    # puts a part of this package in its place, which this install has just replaced: that part is no version. NEXTHUD's folder takes its place
+    # in this backup, beside NEXTHUD's settings, which the switch above has put there: together what usb.sh back needs
+    nexthud() { [ -s "$1/update.sh" ] && [ ! -e "$1/usb.sh" ] || return 1; case "$(cat "$1/version" 2>/dev/null)" in G30-CPA*) return 1 ;; G30-*) return 0 ;; esac; return 1; }
+    if [ "$ACTION" = install ] && [ "$MODE" = hud ] && [ -s "$BACKUP/plugin/version" ] && [ ! -e "$BACKUP/plugin/usb.sh" ] && ! nexthud "$BACKUP/plugin"; then
+        nh_b=
+        for b in "$BACKUPS"/[0-9]*; do
+            if [ "$b" != "$BACKUP" ] && [ -f "$b/COMMITTED" ] && nexthud "$b/plugin"; then nh_b=$b; fi
+        done
+        if [ -n "$nh_b" ] && mv "$BACKUP/plugin" "$BACKUP/plugin-part"; then
+            if mv "$nh_b/plugin" "$BACKUP/plugin"; then
+                rm -r -f "$BACKUP/plugin-part"
+                say "  $(cat "$BACKUP/plugin/version") is kept as the version before."
+            else mv "$BACKUP/plugin-part" "$BACKUP/plugin"; fi
+        fi
+    fi
+    keep_too=
+    if [ "$ACTION" = install ] && [ "$MODE" = hud ] && [ -d "$BACKUP/plugin" ] && same_prog "$BACKUP/plugin" "$PLUGIN"; then
+        for b in "$BACKUPS"/[0-9]*; do
+            [ "$b" != "$BACKUP" ] && [ -f "$b/COMMITTED" ] && { nexthud "$b/plugin" || { [ -f "$b/plugin/hud_only" ] && [ -s "$b/plugin/usb.sh" ]; }; } || continue
+            same_prog "$b/plugin" "$PLUGIN" || keep_too=$b
+        done
+        [ -z "$keep_too" ] || say "  the same program again: the backup with the version before stays: ${keep_too##*/}"
+    fi
     for b in "$BACKUPS"/[0-9]*; do
+        [ "$b" != "$keep_too" ] || continue
         if [ -d "$b" ] && [ "$b" != "$BACKUP" ] && [ "${b##*/}" != originals ]; then
             if rm -r -f "$b"; then
                 pruned=$((pruned + 1))

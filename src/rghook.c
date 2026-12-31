@@ -166,6 +166,11 @@ int rg_usb_due(const char *c, u32 now, char *act, unsigned cap) {
     act[0] = 'o', act[1] = 'f', act[2] = 'f', act[3] = 0;
     return 1;
   }
+  /* v4.4, 상허니 (2026-12-31 23:36): "Go back to the version before": usb.sh back */
+  if (q[0] == 'b' && q[1] == 'a' && q[2] == 'c' && q[3] == 'k' && (q[4] == 0 || q[4] == '\n')) {
+    act[0] = 'b', act[1] = 'a', act[2] = 'c', act[3] = 'k', act[4] = 0;
+    return 1;
+  }
   return 0;
 }
 static void log_text(const char *s);

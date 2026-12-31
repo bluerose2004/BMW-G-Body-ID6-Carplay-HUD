@@ -74,6 +74,8 @@ done
 
 give_up() {
   log "NOT DONE: $*"
+  # v4.4: the installer may have put NEXTHUD's folder into its own backup already
+  [ -n "$nh" ] && [ ! -d "$nh" ] && for b in "$BACKUPS"/2*; do case "$(cat "$b/plugin/version" 2>/dev/null)" in G30-CPA*) ;; G30-*) nh=$b/plugin ;; esac; done
   if [ -n "$nh" ] && [ -d "$nh" ]; then
     away=$BACKUPS/cpa-bridge-off
     rm -rf "$away"

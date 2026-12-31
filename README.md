@@ -1,4 +1,4 @@
-# BMW G바디 ID6 카플레이 HUD (CPA_own v4.3)
+# BMW G바디 ID6 카플레이 HUD (CPA_own v4.4)
 
 아이폰 카플레이의 길 안내(티맵 등)를 BMW 순정 앞유리 HUD에 그림으로 보여 주는 개인 프로젝트입니다.
 
@@ -6,7 +6,7 @@
 
 *도로 배경은 가상 그림입니다. 이 문서의 HUD 화면은 프로그램이 그린 예시이고, 지도와 지명은 지어낸 것입니다.*
 
-**[시뮬레이터에서 미리 보기](https://claude.ai/artifact/N3orWunukXBsxB4qgvRgpy)** · [주요 기능](#주요-기능) · [처음 설치하기](#처음-설치하기) · [삭제하기](#삭제하기) · [자세한 설치 안내](docs/install/INSTALL.md) · [변경 내용](CHANGELOG.md) · [출처와 라이선스](NOTICE)
+**[시뮬레이터에서 미리 보기](https://claude.ai/artifact/N3orWunukXBsxB4qgvRgpy)** · [주요 기능](#주요-기능) · [처음 설치하기](#처음-설치하기) · [이전 버전으로 되돌리기](#이전-버전으로-되돌리기) · [삭제하기](#삭제하기) · [자세한 설치 안내](docs/install/INSTALL.md) · [변경 내용](CHANGELOG.md) · [출처와 라이선스](NOTICE)
 
 ## 주요 기능
 
@@ -36,7 +36,7 @@
 
 ### 메뉴에서 관리
 
-처음 설치한 다음부터는 USB 업데이트, 로그 저장, 재시작, 삭제를 메뉴에서 합니다.
+처음 설치한 다음부터는 USB 업데이트, 이전 버전으로 되돌리기, 로그 저장, 재시작, 삭제를 메뉴에서 합니다.
 
 <img src="docs/images/feature-manage.png" width="720" alt="USB 업데이트와 삭제 메뉴">
 
@@ -69,20 +69,20 @@ F바디와 MINI는 지원하지 않습니다.
 
 ### 2. 설치 파일 받기
 
-[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 `CPA_own_v4.3`으로 시작하는 zip을 받아 풉니다. `CPA_own_v4.3` 폴더가 나옵니다.
+[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 가장 최신 릴리즈의 zip을 받아 풉니다. `CPA_own_v4.4`처럼 버전이 붙은 폴더가 나옵니다. 아래의 폴더 이름은 받은 버전에 맞춰 읽으세요.
 
 ### 3. 설치
 
 **Mac, Linux:** 케이블을 연결하고 푼 폴더에서 실행합니다.
 
 ```bash
-cd CPA_own_v4.3
+cd CPA_own_v4.4
 sh carplay-advanced.sh install --hud --dry-run    # 점검만 합니다. 아무것도 바꾸지 않습니다
 sh carplay-advanced.sh install --hud              # 점검에 문제가 없으면 설치
 sh carplay-advanced.sh restart                    # 헤드유닛 재시작
 ```
 
-**Windows, 휴대폰:** `CPA_own_v4.3` 폴더를 USB 맨 위에 넣어 차에 꽂고, SSH로 접속해서 설치합니다. 명령은 [설치 안내의 방법 2](docs/install/INSTALL.md#방법-2-usb와-ssh로-휴대폰-ssh-앱-또는-windows)를 순서대로 따라 하세요.
+**Windows, 휴대폰:** `CPA_own_v4.4` 폴더를 USB 맨 위에 넣어 차에 꽂고, SSH로 접속해서 설치합니다. 명령은 [설치 안내의 방법 2](docs/install/INSTALL.md#방법-2-usb와-ssh로-휴대폰-ssh-앱-또는-windows)를 순서대로 따라 하세요.
 
 점검에서 오류가 나오면 설치하지 말고, 나온 글을 Issues에 올려 주세요.
 
@@ -106,11 +106,23 @@ sh carplay-advanced.sh restart                    # 헤드유닛 재시작
 
 | 지금 쓰는 것 | 폴더 이름 |
 |---|---|
-| CPA_own, [PirouetteFlip 버전](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb) (HUD 전용 설치) | `CPA_own_v4.3` 그대로 |
+| CPA_own, [PirouetteFlip 버전](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb) (HUD 전용 설치) | `CPA_own_v4.4` 그대로 |
 | [NEXTHUD](https://github.com/G30-ID6/NEXTHUD) (아이폰용) | `nbtevo-carplay-advanced`로 변경 |
 | [NEXTHUD-AA](https://github.com/sunyruru/nexthud-aa) (안드로이드 오토용) | USB 업데이트로 적용되지 않음 |
 
 다른 프로그램에서 넘어오는 업데이트는 PC에서 시험했고, 실제 차에서는 확인하지 못했습니다.
+
+## 이전 버전으로 되돌리기
+
+v4.4부터 됩니다. 업데이트한 뒤 문제가 있으면 USB 없이 메뉴에서 바로 전에 쓰던 버전으로 돌아갑니다.
+
+1. 정차하고 시동을 켠 상태에서 `설정 → 공통 설정 → 이전 버전으로 되돌리기`로 들어갑니다.
+2. 그 안의 항목을 누릅니다. 1~2분 뒤 헤드유닛이 스스로 다시 시작합니다. 그때까지 시동을 끄지 마세요.
+
+- 설정은 그대로 남습니다. 실패하면 지금 버전을 그대로 씁니다.
+- NEXTHUD에서 USB로 넘어왔다면 NEXTHUD와 그때의 설정으로 돌아갑니다.
+- 처음 설치한 차처럼 돌아갈 버전이 없으면 아무것도 바뀌지 않습니다.
+- PC에서 시험했고, 실제 차에서는 아직 확인하지 못했습니다.
 
 ## 삭제하기
 
@@ -136,7 +148,7 @@ sh carplay-advanced.sh restart                    # 헤드유닛 재시작
 **Mac, Linux:** 케이블을 연결하고, 설치할 때 쓴 폴더에서 실행합니다.
 
 ```bash
-cd CPA_own_v4.3
+cd CPA_own_v4.4
 sh carplay-advanced.sh uninstall
 sh carplay-advanced.sh restart
 ```
@@ -176,6 +188,6 @@ sh carplay-advanced.sh restart
 
 프로그램은 **[PolyForm Noncommercial 1.0.0](LICENSE)**입니다. 개인의 비상업적 사용만 되며, **판매와 유료 설치는 안 됩니다.** 재배포할 때는 LICENSE와 NOTICE를 함께 두어야 합니다.
 
-`plugin/roadkind.bin`의 도로망은 © OpenStreetMap contributors의 자료로 만들었고 [ODbL 1.0](https://www.openstreetmap.org/copyright)을 따릅니다. 도로 종류는 국가교통정보센터의 전국표준노드링크로 만들었습니다.
+`plugin/roadkind.bin`의 도로망은 © OpenStreetMap contributors의 자료로 만들었고 [ODbL 1.0](https://www.openstreetmap.org/copyright)을 따릅니다. 차에서는 시동 후 HUD에 출처가 5초 나오고, 라이선스는 `설정 → 공통 설정 → 지도 자료 정보`에 있습니다. 도로 종류는 국가교통정보센터의 전국표준노드링크로 만들었습니다.
 
 BMW, Apple, 티맵과 관계없는 개인 프로젝트이며 공식 제품이 아닙니다. 상표는 각 소유자의 것입니다.

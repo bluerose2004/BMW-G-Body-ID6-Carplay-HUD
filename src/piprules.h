@@ -352,4 +352,17 @@ struct Rules {
   }
 };
 
+// v4.4, 상허니 (2027-01-01 07:05): where the map's data comes from, for 5 s in the road's place, once after our start: from the first picture
+// that shows it with the engine running (or 60 s after our start, the revs unknown)
+struct Credit {
+  enum { kMs = 5000, kWaitMs = 60000 };
+  int st = 0;       // 0 not asked (no map file), 1 waits, 2 shown, 3 done
+  u32 t = 0;
+  void begin(u32 now) { if (!st) { st = 1; t = now; } }
+  bool wants(u32 now, bool engine) {
+    if (st == 2 && now - t >= kMs) st = 3;
+    return st == 2 || (st == 1 && (engine || now - t >= kWaitMs));
+  }
+  bool shown(u32 now) { if (st != 1) return false; st = 2; t = now; return true; }   // a picture with it went out; true: the first one
+};
 }  // namespace piprules

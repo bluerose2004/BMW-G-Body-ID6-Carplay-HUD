@@ -1734,10 +1734,13 @@ bool drain(int fd, bool sink) {
 alignas(8) u32 g_drawMs, g_draws, g_postMs, g_posts, g_maxDraw;  // the load, logged once a minute
 alignas(8) u8 g_rgba[pipdraw::W * pipdraw::H * 4];
 alignas(8) u8 g_hud[kHudW * kHudH * 4];
+alignas(8) piprules::Credit g_credit;
 u32 compose(u32 now, int &screen) {
   alignas(8) static pipdraw::Inputs in;
   g_arFast = false;                              // v5.0: before inputs(), which sets it
   inputs(in, now);
+  in.credit = g_credit.wants(now, g_car.rpm > 0 || g_car.speed > 0);
+  pipdraw::g_creditSeen = false;
   pipdraw::g_drawNow = now;
   pipdraw::g_drawScrolled = false;
   screen = (int)pipdraw::draw(g_rgba, in);
@@ -1798,7 +1801,7 @@ void stallShot(const char *what, u32 ms, bool libs, bool once) {
            "D=/var/opt/hmi/data/rw/carplaymenu; [ -d $D ] || D=/fs/sda1/opt/hmi/data/ID5/carplaymenu; mkdir -p $D/logs; F=$D/logs/cpa-stall.log; %s"
            "set -- $(df -k -P $D 2>/dev/null | grep -v ilesystem); [ \"${4:-0}\" -gt 51200 ] || { rm -f $R; exit 0; }; "
            "set -- $(ls -ld $F 2>/dev/null); [ \"${5:-0}\" -gt 200000 ] && mv -f $F $F.1; "
-           "{ echo \"== CPA_own v4.3 %s: %u ms ==\"; date; "
+           "{ echo \"== CPA_own v4.4 %s: %u ms ==\"; date; "
            "T=/dev/shmem/cpa-stall.txt; pidin -p HmiMain3D -F \"%%b %%h %%p %%J %%B %%K\" > $T; echo \"-- threads\"; cat $T; "
            "echo \"-- backtrace\"; pidin -p HmiMain3D backtrace; "
            "pidin -p HmiMain3D regs >> $T; echo \"== done\" >> $T; %s date; echo \"== end ==\"; } >> $F 2>&1 < /dev/null; rm -f $R",
@@ -1826,9 +1829,9 @@ bool usbDue(const char *c, u32 now, char *act) {
   if (!nd || *q != ' ') return false;
   const u32 age = now - ms;
   if (age < 1200 || age >= 10000) return false;
-  static const char *const kAct[5] = { "copy", "update", "reboot", "remove", "off" };
+  static const char *const kAct[6] = { "copy", "update", "reboot", "remove", "off", "back" };
   q++;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 6; i++) {
     u32 k = 0;
     while (kAct[i][k] && q[k] == kAct[i][k]) k++;
     if (!kAct[i][k] && (!q[k] || q[k] == '\n')) { memcpy(act, kAct[i], k + 1); return true; }
@@ -2031,7 +2034,7 @@ void run() {
     g_clock = (int (*)(int, Ts *))dlsym(dlopen("libc.so.3", 2), "clock_gettime");
   if (!g_clock)
     return;
-  logLine("pip: CPA_own PiP loop start (v4.3)");
+  logLine("pip: CPA_own PiP loop start (v4.4)");
   // v5.9 (the owner, 2026-12-24 12:56: "주행 끝에 종료 화면은 하지 말자"; the HUD goes dark with the ignition anyway): the ending screen of
   // v5.0..5.8, its way sums and their file are gone
   for (int i = 0; i < 2; i++) {
@@ -2042,6 +2045,10 @@ void run() {
   unlink(kAliveF);
   static const char *const kScreenName[5] = { "parked", "idle", "guide", "warning", "reverse" };
   bool up = false;
+  for (int i = 0; i < 2 && !g_credit.st; i++) {   // v4.4: only where the map file is
+    const int f = open(i ? "/fs/sda1/opt/hmi/data/ID5/Plugins/CarPlayMenu/roadkind.bin" : "/var/opt/hmi/data/rw/Plugins/CarPlayMenu/roadkind.bin", 0);
+    if (f >= 0) { close(f); g_credit.begin(nowMs()); }
+  }
   u32 nextTry = 0, fails = 0, seq = 0, lastHash = 0, tPost = 0, tRenew = 0, tCfg = 0, tShown = 0, postFails = 0;
   int genSeen = -1, lastScreen = -1;
   bool on = false, cfgRead = false, guardCleared = false, clockSaid = false;
@@ -2395,6 +2402,7 @@ void run() {
         continue;
       }
       postFails = 0;
+      if (pipdraw::g_creditSeen && g_credit.shown(now)) logLine("pip: the map data's credit: shown for 5 s");
       if (seq <= 3) logLine("pip: picture posted");
       lastHash = h;
       tPost = now;

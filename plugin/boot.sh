@@ -131,7 +131,7 @@ if [ -n "$BOOT" ] && [ -z "$PIP_ON" ] && { [ -z "$CPM_DIR" ] || [ -n "$CPM_PIP" 
       [ -f $Q ] || continue
       sleep 1                        # mm-ipod first: it takes one within 0.3 s
       read -r w ms act < $Q 2>/dev/null || continue
-      case "$w $act" in "USB1 copy"|"USB1 update"|"USB1 reboot"|"USB1 remove"|"USB1 off") ;; *) continue ;; esac
+      case "$w $act" in "USB1 copy"|"USB1 update"|"USB1 reboot"|"USB1 remove"|"USB1 off"|"USB1 back") ;; *) continue ;; esac
       rm $Q 2>/dev/null || continue
       /bin/ksh $PL/usb.sh $act pip
     done

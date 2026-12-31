@@ -90,6 +90,7 @@ struct Inputs {
   int tempX10; bool tempKnown; int driveMode;
   bool lowIdle;        // v3.0: the same for the parked and the no-route screen, its own switch
   bool low;            // v2.5: the menu's "date and song at the bottom" (the directions screen)
+  bool credit;               // v4.4: where the map's data comes from, in the road's place (kCredit)
   bool hideDate, hideRoad;   // v4.1: the date and the clock; the road and the neighbourhood
   bool hideNext, hideEta, hideBar, hideGear, hideGulls;   // v2.9: the same, the lists of the usual and of the AR mode
   bool turnSign;       // v3.5, 상허니: AR: this turn's arrow before its distance, its own menu row now
@@ -550,8 +551,12 @@ inline int dateClock(Canvas &c, const Inputs &in, const pipart::Font &f, const p
   return w;
 }
 // v6.0: the road the car is on and its neighbourhood (CDS currentPositionDetailedInfo: houseNumber "별종로", street "대사동")
+// v4.4, 상허니 (2027-01-01 07:05 "도로명 표시줄에 처음 시동 시 5초간 띄우고 사라지게 하자"): OpenStreetMap's credit; the licence is in the menu. The fonts have no ©
+const char *const kCredit = "\xec\xa7\x80\xeb\x8f\x84 \xec\x9e\x90\xeb\xa3\x8c: OpenStreetMap";
+static bool g_creditSeen;    // it was drawn in this picture
 inline void roadLine(Canvas &c, const Inputs &in, int x, int baseline, int maxW, bool center,
                      const pipart::Font &f = FSONG) {
+  if (in.credit) { g_creditSeen = true; songLine(c, x, baseline, maxW, kCredit, "", DIM, center, f, false); return; }
   if (in.hideRoad || (!in.road[0] && !in.dong[0])) return;
   // v2.1b (the owner, 2026-12-22 00:17: "날짜 동네명 노래제목 글자크기를 더 키워"): when the road and the neighbourhood do not fit
   // at this size, the neighbourhood alone
@@ -851,7 +856,7 @@ inline void drawGuide(Canvas &c, const Inputs &in, const Plan &p) {
   // v2.1b: the sight NEXTHUD measured from its driver's photos (nexthud.h: x 10..266, rows 4..148) as the margins
   // v2.4: the date and the clock 18 px (90 %), the room saved goes to the road and the neighbourhood
   // v4.1: without the date and the clock the road has the row for itself, from its left end
-  const int dw = in.hideDate ? -6 * K : dateClock(c, in, FSN, FXXS, 32 * K, yDate * K, DIM, false);
+  const int dw = in.hideDate || in.credit ? -6 * K : dateClock(c, in, FSN, FXXS, 32 * K, yDate * K, DIM, false);
   roadLine(c, in, 32 * K + dw + 6 * K, (yDate + 1) * K, (low ? 236 : 242) * K - (32 * K + dw + 6 * K), false, FSONG);
   if (in.song[0] && !in.hideSong) songLine(c, (low ? 40 : 19) * K, (low ? ySong - 2 : ySong) * K, (low ? 198 : 191) * K, in.song, in.artist, WHITE, false, FSONGM);   // v2.1b: 20 px
   limitBadge(c, in, 14, yBlock);
@@ -1274,7 +1279,7 @@ inline void drawCruise(Canvas &c, const Inputs &in) {
   const int yDate = low ? 118 : 20;   // v4.3: the rows as on the directions screen
   signalsSmall(c, in, (low ? 19 : 18) * K, (low ? 250 : 258) * K, (low ? 112 : 14) * K);
   // v2.1b: the sight NEXTHUD measured from its driver's photos (nexthud.h: x 10..266, rows 4..148) as the margins
-  const int dw = in.hideDate ? -6 * K : dateClock(c, in, FSN, FXXS, 31 * K, yDate * K, DIM, false);   // v4.3: 16 px
+  const int dw = in.hideDate || in.credit ? -6 * K : dateClock(c, in, FSN, FXXS, 31 * K, yDate * K, DIM, false);   // v4.3: 16 px
   roadLine(c, in, 31 * K + dw + 6 * K, (yDate + 1) * K, (low ? 236 : 244) * K - (31 * K + dw + 6 * K), false, FSONG);
   limitBadge(c, in, 14, low ? 5 : 28);
   if (low) {
@@ -3544,7 +3549,7 @@ inline void arScene(Canvas &c, const Inputs &in, const Plan &p) {
   if (soon && p.turn == T_EXIT_R && !((jc.ic || jc.down) && at <= 20)) text(c, FS, 222, 96, "OUT", WHITE);   // v3.2: low, clear of the marks when they are near (at 0 m they lay over it)
   if (soon && p.turn == T_EXIT_L && !((jc.ic || jc.down) && at <= 20)) textRight(c, FS, 54, 96, "OUT", WHITE);
 }
-inline bool arLineHas(const Inputs &in, bool road) { return (road && (in.road[0] || in.dong[0])) || (in.song[0] && !in.hideSong); }
+inline bool arLineHas(const Inputs &in, bool road) { return in.credit || (road && (in.road[0] || in.dong[0])) || (in.song[0] && !in.hideSong); }
 // 상허니 (2026-12-30 18:31 "도로명 노래제목이 하단에 흐르도록 선택할 수 있게 해줘. 번갈아 나오게"): the row of the screen without a route, now for the
 // directions too (drawAr). y0: from there on the picture goes out softly for it
 inline void arLine(Canvas &c, const Inputs &in, bool road, int y0) {
@@ -3552,7 +3557,7 @@ inline void arLine(Canvas &c, const Inputs &in, bool road, int y0) {
   // "road · neighbourhood" for 4, a line too long for the row as long as it takes to run through once. A new song comes at once
   alignas(8) static u32 t0, was;
   alignas(8) static int turn;                      // 0 the song, 1 the place
-  const pipart::Font &f = pipart::kFont_songm;
+  const pipart::Font &f = in.credit ? pipart::kFont_song : pipart::kFont_songm;   // v4.4: the credit whole in the row, without running
   const char *place = 0;
   char line[170];
   if (road && (in.road[0] || in.dong[0])) {
@@ -3563,7 +3568,8 @@ inline void arLine(Canvas &c, const Inputs &in, bool road, int y0) {
     line[k] = 0;
     place = line;
   }
-  const char *song = in.song[0] && !in.hideSong ? in.song : 0;
+  if (in.credit) { place = kCredit; g_creditSeen = true; }
+  const char *song = in.song[0] && !in.hideSong && !in.credit ? in.song : 0;
   u32 h = 0;
   for (const char *g = song ? song : ""; *g; g++) h = h * 131u + (u8)*g;
   if (h != was) { was = h; turn = 0; t0 = g_drawNow; }
@@ -3600,7 +3606,7 @@ inline void drawAr(Canvas &c, const Inputs &in, const Plan &p) {
   }
   // v4.7: where the row comes or goes the way's lower end glides there (0.7 s on, 0.25 s back), it does not jump
   static int slip = 256; static u32 tSlip;
-  const bool lanes = p.lanes > 0 && !in.hideLanes && !in.lanesBelow, line = in.arLine && !lanes && arLineHas(in, true), row = lanes || line;   // the lanes in our picture need the same place: they go first
+  const bool lanes = p.lanes > 0 && !in.hideLanes && !in.lanesBelow, line = (in.arLine || in.credit) && !lanes && arLineHas(in, true), row = lanes || line;   // the lanes in our picture need the same place: they go first
   static int from = 107;
   if (row) from = lanes ? 107 : 112;
   const u32 dt = g_drawNow - tSlip; tSlip = g_drawNow;

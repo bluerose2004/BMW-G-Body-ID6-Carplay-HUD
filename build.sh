@@ -13,6 +13,7 @@ LLD=${LLD:-$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarc
 [ -x "$LLD" ] || LLD=$(command -v ld.lld) || { echo "ld.lld not found (set LLD=)"; exit 1; }
 LD=($LLD -shared -z max-page-size=4096 -z common-page-size=4096 -z norelro -z noseparate-code --no-rosegment --hash-style=sysv --no-eh-frame-hdr -z nognustack --allow-shlib-undefined)
 mkdir -p out/stubs $OUT
+echo "G30-CPA_own-v$(cat VERSION)" > $OUT/version   # v4.4: read by NEXTHUD's update from USB; it had to be changed by hand
 
 # "Enable knob tilts": the HMI patch words for each supported build
 python3 -c '
@@ -53,7 +54,7 @@ import xml.etree.ElementTree as ET
 src, dst = sys.argv[1], sys.argv[2]
 text = open(src).read()
 app = ET.fromstring(text[text.index('<pluginApps'):]).find('pluginApp')
-keep_states, keep_rows = {20, 121, 159, 772, 782} | {1902, 1913, 1923, 1900, 1901, 1971, 2034}, {8, 151, 155, 161, 196, 207}  # (v1.9.16-17: 481 HUD night colours); state 20: "CarPlay directions in HUD" (8) (v1.5.03: no
+keep_states, keep_rows = {20, 121, 159, 772, 782} | {1902, 1913, 1923, 1900, 1901, 1971, 2034, 2204}, {8, 151, 155, 161, 196, 207}  # (v1.9.16-17: 481 HUD night colours); state 20: "CarPlay directions in HUD" (8) (v1.5.03: no
                                                           # "Restart CarPlay", 144), v1.4: "Copy logs to USB" (151), "Install update from USB" (155),
                                                           # v1.5: "Setup >" (161; Car and HUD type, the HUD options and, v1.9.09, Debug log)
                                                           # v1.5: "Restart head unit" (196), v1.6: the version row (207, last)

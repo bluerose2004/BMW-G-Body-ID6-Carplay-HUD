@@ -596,7 +596,125 @@ features_off() {
   return 0
 }
 
+# v4.4, 상허니 (2026-12-31 23:36 "이전버전으로 돌리기 기능은 만들자"): the menu's "Go back to the version before", without a stick. Every install leaves the plugin
+# folder it took the place of in its backup ($BK/<time>-install/plugin): the newest one that is another program than the one in use is made a
+# package again and installed by the installer in use, as an update is: the settings stay, the unit's files are kept, and anything going wrong
+# leaves the version in use. The version left behind is in the new backup, so the same row leads forward again (where that menu has it)
+same_prog() {  # the two plugin folders hold the same program (the map may differ: an install from a computer had left it behind)
+  for f in libCarPlayMenu.so libcpprobe.so librghook.so boot.sh usb.sh; do diff "$1/$f" "$2/$f" > /dev/null 2>&1 || return 1; done
+  return 0
+}
+# 상허니 (2027-01-01 00:06): NEXTHUD's folder: it has its own update.sh and version, and no usb.sh
+nexthud() { [ -s "$1/update.sh" ] && [ ! -e "$1/usb.sh" ] || return 1; case "$(cat "$1/version" 2>/dev/null)" in G30-CPA*) return 1 ;; G30-*) return 0 ;; esac; return 1; }
+# back to NEXTHUD: its plugin folder and its settings, as they were when this program took their place, by renames only, as its own "go back"
+# does; ours go into a new backup, which its menu's "go back" finds. The boot hook in start_screen.sh is the same line for both. A step that
+# fails: everything back. The iPhone's program needs its settings folder (the wrapper of mm-ipod is in it), so without one ours stays in use
+back_nexthud() {
+  p=$1/plugin s=$1/settings
+  SET=${PLUGIN%/Plugins/CarPlayMenu}/carplaymenu
+  label=$(cat "$p/version" 2>/dev/null)
+  for f in CarPlayMenu.manifest CarPlayMenu.xml CarPlayMenu_ALL_Texts.zip libCarPlayMenu.so librghook.so libcpprobe.so libcpreboot.so boot.sh restart.sh; do
+    [ -s "$p/$f" ] || { result "fail $f of $label is missing: nothing changed"; return 1; }
+  done
+  for f in boot.sh restart.sh update.sh; do ksh -n "$p/$f" > /dev/null 2>&1 || { result "fail $f of $label is damaged: nothing changed"; return 1; }; done
+  own=1
+  [ -s "$s/bin/mm-ipod" ] && [ -s "$s/mm-ipod" ] || own=
+  n=$BK/$(date +%Y%m%d-%H%M%S 2>/dev/null)-$$-back
+  mkdir "$n" 2>/dev/null || { result "fail cannot make $n: nothing changed"; return 1; }
+  log "back: $label from $p${own:+, with its settings}"
+  ok=
+  if mv $PLUGIN "$n/plugin"; then
+    if mv "$p" $PLUGIN; then
+      if [ -z "$own" ]; then ok=1
+      elif mv $SET "$n/settings"; then
+        if mv "$s" $SET; then ok=1; else mv "$n/settings" $SET; fi
+      fi
+      [ -n "$ok" ] || mv $PLUGIN "$p"
+    fi
+    [ -n "$ok" ] || mv "$n/plugin" $PLUGIN
+  fi
+  if [ -z "$ok" ]; then
+    rmdir "$n" 2>/dev/null
+    result "fail not gone back: the version in use stays"
+    return 1
+  fi
+  echo 'File transaction completed.' > "$n/COMMITTED"
+  KEEP=
+  rm -f $SET/boot_pending $SET/boot_strikes $SET/safe_mode 2>/dev/null   # a restart asked for, not a failed start
+  [ -L $CONN ] && [ ! -f $CONN ] && rm -f $CONN   # our voice's link: what it led to is in the backup now (the unit's own file is under it)
+  rm -rf "$1"
+  mkdir -p $DEST && echo "back" > $DEST/installed 2>/dev/null
+  result "ok $label is back: restarting the head unit"
+  [ -n "$USB_NO_REBOOT" ] || reboot_unit
+  return 0
+}
+go_back() {
+  [ -f $PLUGIN/hud_only ] || { result "fail not a HUD-only install: nothing changed"; return 1; }
+  [ -s $PLUGIN/remover.sh ] || { result "fail no remover.sh in the plugin folder: nothing changed"; return 1; }
+  prev=
+  for b in $BK/[0-9]*; do  # their names begin with the time
+    p=$b/plugin
+    if [ -f "$b/COMMITTED" ] && nexthud "$p"; then prev=$p; continue; fi
+    [ -f "$b/COMMITTED" ] && [ -f "$p/hud_only" ] && [ -s "$p/boot.sh" ] && [ -s "$p/usb.sh" ] && [ -s "$p/CarPlayMenu.manifest" ] || continue
+    same_prog "$p" $PLUGIN || prev=$p
+  done
+  [ -n "$prev" ] || { result "fail no version before this one is kept: nothing changed"; return 1; }
+  label=$(cat "$prev/cpa_build" 2>/dev/null)
+  label=${label:-an earlier version}
+  IL=${BK%/*}/carplay-advanced.lock
+  if [ -d $IL ]; then
+    ip=$(cat $IL/pid 2>/dev/null)
+    if [ -n "$ip" ] && kill -0 "$ip" 2>/dev/null; then result "fail another install ($ip) is going on"; return 1; fi
+    rm -rf $IL
+  fi
+  if nexthud "$prev"; then back_nexthud "${prev%/plugin}"; return $?; fi
+  W=$DEST/back
+  rm -rf $W
+  mkdir -p $W/plugin || { result "fail cannot make $W: nothing changed"; return 1; }
+  # room for the package made again: the folder's size and 20 MB more (the installer looks at its own part itself)
+  need=0
+  for f in "$prev"/*; do s=$(fsize "$f"); need=$((need + ${s:-0} / 1024 + 1)); done
+  free=$(df -k -P $W 2>/dev/null | { read -r a; read -r a b c d e; echo "$d"; })
+  case "$free" in
+    ''|*[!0-9]*) log "back: the free space cannot be read" ;;
+    *) if [ "$free" -lt $((need + 20480)) ]; then rm -rf $W; result "fail not enough room ($free KB free, $((need + 20480)) KB needed): nothing changed"; return 1; fi ;;
+  esac
+  log "back: $label from $prev ($need KB)"
+  for f in "$prev"/*; do
+    n=${f##*/}
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    case "$n" in
+      hud_only|cpa_build) continue ;;
+      libCarPlayMenu.so) n=libCarPlayMenu-hud.so ;;   # as in a package: the installer gives them the plugin's names
+      CarPlayMenu.xml) n=CarPlayMenu-hud.xml ;;
+    esac
+    cp "$f" "$W/plugin/$n" 2>/dev/null && diff "$f" "$W/plugin/$n" > /dev/null 2>&1 || { rm -rf $W; result "fail cannot copy ${f##*/}: nothing changed"; return 1; }
+  done
+  [ -s $W/plugin/remover.sh ] || cp $PLUGIN/remover.sh $W/plugin/remover.sh   # PirouetteFlip's has none
+  cp $PLUGIN/remover.sh $W/carplay-advanced.sh && diff $PLUGIN/remover.sh $W/carplay-advanced.sh > /dev/null 2>&1 || { rm -rf $W; result "fail cannot copy the installer: nothing changed"; return 1; }
+  [ -s "$prev/cpa_build" ] && cp "$prev/cpa_build" $W/plugin/cpa_build
+  rm -f $ULOG.kept
+  echo "=== $(date 2>/dev/null) back to $label from $prev ($WHO)" > $ULOG
+  ( unset LD_PRELOAD; cd $W && sh carplay-advanced.sh install --payload $W/plugin --kind id6 --mode hud --yes ) >> $ULOG 2>&1
+  rc=$?
+  rm -rf $W
+  [ -d $KEEP ] || mkdir -p $KEEP 2>/dev/null
+  cat $ULOG >> $KEEP/carplaymenu-update.log 2>/dev/null
+  echo 1 > $ULOG.kept 2>/dev/null
+  ts=$(stamp)
+  for u in $(usb_dirs); do cp $ULOG "$u/cpa_${ts}_back.log" 2>/dev/null; break; done
+  if [ $rc -eq 0 ] && grep -q 'SUCCESS' $ULOG; then
+    echo "back" > $DEST/installed 2>/dev/null   # no package's name: every one on a stick may be installed again
+    result "ok $label is back: restarting the head unit"
+    [ -n "$USB_NO_REBOOT" ] || reboot_unit
+    return 0
+  fi
+  result "fail not gone back (exit $rc): the version in use stays"
+  return 1
+}
+
 case "$ACT" in
+  back) go_back ;;
   off) features_off ;;
   remove) remove_all ;;
   copy) copy_logs ;;

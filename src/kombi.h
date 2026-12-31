@@ -67,7 +67,7 @@ int (*g_debug)(void) = 0;  // switch debug_log (rg_debug_log): the per-maneuver 
 // and its street (TextResource idx 0). The instrument cluster draws nothing at all. Maneuver 1 (a "then" turn) and model 17's
 // distance-left cell are taken and never shown, at 300 m and at 50 m alike. So the street is the one cell there is, and these two
 // share it: a new song's title for 5 s, and otherwise the time in front of the street.
-const char *const kVersion = "CPA_own v4.3";
+const char *const kVersion = "CPA_own v4.4";
 int (*g_song)(char *, char *, unsigned, unsigned *) = 0;  // rghook.c rg_song: title, artist, a change count
 u32 (*g_utc)(void) = 0;                                   // the head unit's clock, UTC seconds; 0 = not set
 void (*g_d1_build)(const char *) = 0;                     // one line a maneuver saying what went out (debug_log only)

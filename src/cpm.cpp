@@ -2561,8 +2561,10 @@ int result(char *line, unsigned cap) {
 }
 const unsigned kActRemove = 2040, kModelRemove = 2041;   // v5.1, 상허니: "Remove the program" (its own page): usb.sh remove
 const unsigned kActOff = 2050, kModelOff = 2051;   // 상허니 (2026-12-30 12:35): "Only switch the features off": usb.sh off
-const char *const kActs[5] = {"copy", "update", "reboot", "remove", "off"};
-const unsigned kModels[5] = {kModelCopy, kModelUpdate, kModelReboot, kModelRemove, kModelOff};
+const unsigned kActMapInfo = 2220, kModelMapInfo = 2221;   // v4.4, 상허니 (2027-01-01 07:05): the map data's licence, a row to read as "Version"
+const unsigned kActBack = 2210, kModelBack = 2211;   // v4.4, 상허니 (2026-12-31 23:36 "4.4버전으로 이전버전으로 돌리기 기능은 만들자"): usb.sh back
+const char *const kActs[6] = {"copy", "update", "reboot", "remove", "off", "back"};
+const unsigned kModels[6] = {kModelCopy, kModelUpdate, kModelReboot, kModelRemove, kModelOff, kModelBack};
 void *thread(void *a) {
   int kind = (int)(long)a;
 again:
@@ -2676,7 +2678,7 @@ bool start(int kind) {
     return true;
   }
 go:
-  logLine(kind == 4 ? "CarPlayMenu: Only switch the features off" : kind == 3 ? "CarPlayMenu: Remove the program" : kind == 1 ? "CarPlayMenu: Install update from USB" : kind == 2 ? "CarPlayMenu: Restart head unit" : "CarPlayMenu: Copy logs to USB");
+  logLine(kind == 5 ? "CarPlayMenu: Go back to the version before" : kind == 4 ? "CarPlayMenu: Only switch the features off" : kind == 3 ? "CarPlayMenu: Remove the program" : kind == 1 ? "CarPlayMenu: Install update from USB" : kind == 2 ? "CarPlayMenu: Restart head unit" : "CarPlayMenu: Copy logs to USB");
   int t;
   if (pthread_create(&t, 0, thread, (void *)(long)kind) != 0) {
     g_busy = 0;
@@ -2711,6 +2713,20 @@ bool onOff(void *, const bmw::Parcel &) {
     return true;
   }
   return start(4);
+}
+bool onMapInfo(void *, const bmw::Parcel &) {   // v4.4: a row to read (its description); a press does nothing
+  if (g_app)
+    g_app->updateModel(kModelMapInfo, false);
+  return true;
+}
+bool onBack(void *, const bmw::Parcel &) {   // v4.4
+  if (!carStands()) {   // it ends in a restart
+    if (g_app)
+      g_app->updateModel(kModelBack, false);
+    logLine("CarPlayMenu: Go back to the version before: the car moves: nothing done");
+    return true;
+  }
+  return start(5);
 }
 // v1.7.01: Tests > Test: HUD lane cell (action 216, model 217; v1.7.04: Test: lane alignment, v1.7.05: Test: lane cell), v1.7.02: Test: cluster lane row,
 // v1.7.03: Test: cluster layers (action 221, model 222); the owner's
@@ -3647,6 +3663,10 @@ bool appOnInit(bmw::PluginApp *self) {
     self->addHandler(usb::kActRemove, d);  // v5.1
     d.stub = usb::onOff;
     self->addHandler(usb::kActOff, d);
+    d.stub = usb::onBack;
+    self->addHandler(usb::kActBack, d);  // v4.4
+    d.stub = usb::onMapInfo;
+    self->addHandler(usb::kActMapInfo, d);
     d.stub = usb::onVersion;
     self->addHandler(usb::kActVersion, d);  // v1.6
     d.stub = usb::onTest5;
@@ -3679,6 +3699,8 @@ bool appOnInit(bmw::PluginApp *self) {
   self->updateModel(usb::kModelReboot, false);
   self->updateModel(usb::kModelCopy, false);
   self->updateModel(usb::kModelOff, g_off);
+  self->updateModel(usb::kModelBack, false);
+  self->updateModel(usb::kModelMapInfo, false);
   self->updateModel(usb::kModelUpdate, false);
   self->updateModel(usb::kModelVersion, false);
   logLine("CarPlayMenu: onInit, handlers registered");
