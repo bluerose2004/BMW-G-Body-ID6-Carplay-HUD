@@ -170,7 +170,7 @@ sh carplay-advanced.sh restart
 
 - **nbtevo-carplay-advanced** (st1ng 외 기여자): 처음 바탕
 - **[bmw-evo-id6-carplay-advanced-6wb](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb)** (PirouetteFlip): 이 프로젝트가 고쳐 쓴 버전. G30 부분은 대구ll오사방 님의 작업
-- **[NEXTHUD](https://github.com/G30-ID6/NEXTHUD)** / NBT-AAD (nanaisu): HUD에 그림을 띄우는 부분
+- **[NEXTHUD](https://github.com/G30-ID6/NEXTHUD)** (CopyLeftS) / NBT-AAD (nanaisu): HUD에 그림을 띄우는 부분, HUD 자동 복구의 신호
 - **[nexthud-aa](https://github.com/sunyruru/nexthud-aa)** (sunyruru): 문서와 아이디어 참고
 - HUD의 AR, 일반, 미니맵 화면과 G30용 변경: 상허니
 

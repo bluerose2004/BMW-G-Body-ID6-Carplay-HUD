@@ -1172,6 +1172,11 @@ Result: (what the cluster / HUD shows: arrow, distance, street, lanes)"
     args=$ACTION
     if [ "$ACTION" = install ]; then
         for item in $FILES; do send "$SRC/$item" "$STAGE/CarPlayMenu/$item"; done
+        # v4.3, 상허니 (2026-12-31 22:49 "지도가 안뜬데"): the map of the roads was never sent from a computer, so the mini map stayed empty after such an install
+        if [ -f "$SRC/roadkind.bin" ] && [ ! -L "$SRC/roadkind.bin" ]; then
+            say '  Sending the map of the roads (26 MB): this takes a few minutes. Do not unplug.'
+            send "$SRC/roadkind.bin" "$STAGE/CarPlayMenu/roadkind.bin"
+        fi
         [ "$SOFTWARE" != scanned ] || send "$WORK/build.tab" "$STAGE/CarPlayMenu/build.tab"
         ok "Uploaded plugin/ to $STAGE on hu-omap and compared every file."
         args="$args --payload $STAGE/CarPlayMenu --kind $KIND --mode $MODE"
@@ -1843,7 +1848,8 @@ fi
 say 'Changes:'
 if [ "$ACTION" = install ]; then
     for item in $FILES; do add_need "$PAYLOAD/$item"; done
-    [ ! -f "$PAYLOAD/roadkind.bin" ] || add_need "$PAYLOAD/roadkind.bin"
+    if [ -f "$PAYLOAD/roadkind.bin" ]; then add_need "$PAYLOAD/roadkind.bin"
+    else say '  no map of the roads (roadkind.bin) in this package: the mini map will stay empty'; fi
     if [ -d "$PLUGIN" ]; then say "  update $PLUGIN from $PAYLOAD"; else say "  install $PLUGIN from $PAYLOAD"; fi
     if [ "$MODE" = hud ]; then
         add_need "$MMIPOD"

@@ -838,6 +838,17 @@ class FromComputerTest(Base):
         self.assertEqual((local / 'originals/start_screen.sh').read_bytes(), START_SCREEN)
         self.assertNotIn('appreset', ' '.join(calls))
 
+    def test_the_map_of_the_roads_goes_along(self):   # v4.3, 상허니 (2026-12-31 22:49): it was left behind when installed from a computer
+        data = b'RKD2' + bytes(range(256)) * 40
+        (self.pl / 'roadkind.bin').write_bytes(data)
+        out = self.computer('install', '--hud')
+        self.assertIn('Sending the map of the roads', out); self.assertNotIn('no map of the roads', out)
+        self.assertEqual((self.p['PLUGIN'] / 'roadkind.bin').read_bytes(), data)
+        self.assertFalse(self.p['STAGE'].exists())
+        (self.pl / 'roadkind.bin').unlink()                                           # a package without it: installs, and says so
+        out = self.computer('install', '--hud')
+        self.assertIn('no map of the roads', out); self.assertIn('Done: CarPlay Advanced Settings is installed', out)
+
     def test_hud_tx_passed_to_the_head_unit(self):
         self.computer('install', '--hud-tx', '4')
         self.assertEqual((self.p['SETTINGS'] / 'hud_tx').read_text(), '4\n')

@@ -1613,7 +1613,10 @@ bool belowSend(const kombi::Lanes &l) {
   return pipbelow::update(l, g_ss.handle, [](u32 i, u8 *b, u32 &n, u16 &m) { alive(nowMs()); return graphFrame(i, g_ss.handle, b, n, m); },
                           [](u16 m, const u8 *b, u32 n) { return g_ss.call(m, b, n); });
 }
+alignas(8) piprules::Anew g_anew;   // the instruments began the HUD anew
+alignas(8) bool g_sinkSame, g_sinkBack;   // told by drain: the same HUD once more; back from the instrument display
 bool replayRoute() {
+  g_anew.own(nowMs());
   if (!replayFrames()) return false;
   // v5.7, 상허니 (2026-12-29 18:13 "차선 정보가 자꾸 사라졌다 나타나"): the start empties the row, and it waited its second like a new one, twice at every warning of the
   // car (log 18:12:24..34: six times in ten seconds). The same row goes again at once behind the start
@@ -1717,6 +1720,7 @@ bool drain(int fd, bool sink) {
     if (k2 == kNoSink) continue;
     if (k2 != g_ss.sink)
       logLine(k2 == kHudSink ? "pip: newDisplaySink again: HUD 277x160 (selection 0)" : "pip: newDisplaySink again: instrument display 620x313 (selection 1)");
+    if (k2 == kHudSink) (g_ss.sink == kHudSink ? g_sinkSame : g_sinkBack) = true;
     g_ss.sink = k2;
     g_ss.sel = se;
     alignas(8) u8 p[18];
@@ -2223,6 +2227,7 @@ void run() {
       lastHash = 0;
       g_repair.whole(nowMs());   // v5.8: opened with a whole start
       tPost = tRenew = tShown = nowMs();
+      g_anew.opened(nowMs()); g_sinkSame = g_sinkBack = false;
       genSeen = st.gen;
       continue;
     }
@@ -2256,6 +2261,19 @@ void run() {
       continue;
     }
     if (now - tRenew >= 10000) { g_ss.renew(); tRenew = now; }
+    if (g_sinkSame) {
+      g_sinkSame = false;
+      alignas(8) static int said;
+      const bool t = g_anew.told(now);
+      if (said < 60) { said++; logLine(t ? "pip: newDisplaySink for the same HUD: the instruments began it anew" : "pip: newDisplaySink for the same HUD, just after a start of ours: left"); }
+    }
+    if (g_anew.step(now, st.fnavReg, st.warnLive && st.warn && live)) {
+      logLine("pip: closed: the instruments began the HUD anew: opened again");
+      closeAll(!g_bmw);
+      alive(now);                                                    // the CarPlay arrows do not come in between
+      up = false; nextTry = now + 500;
+      continue;
+    }
     {  // v5.7: the factory nav's warning (the worker's Alert, ported from NEXTHUD): its box owns the HUD while it shows, so nothing of
        // ours is posted (posts under it made the HUD blink); after it ends our route start again at 0.3 s and once more at 3 s
        // (NEXTHUD v3.5; G30 FULL-slim7: a graph within 1 s of the end could be taken and not drawn)
@@ -2286,6 +2304,7 @@ void run() {
         // start a second later, one in 15 s at most
         alignas(8) static piprules::Retake rt;
         if (rt.step(now, st.fnavReg)) { goF = true; logLine("pip: the factory navigation registered anew: our route start follows"); }
+        if (g_sinkBack) { g_sinkBack = false; goF = true; logLine("pip: the HUD again after the instrument display: our route start follows"); }
         if (g_askAnew) { g_askAnew = false; goF = true; logLine("pip: other directions chosen: our route start follows"); }
         alignas(8) static u32 tPlace;
         if (go && piprules::isPlace(rc.seen) && (!tPlace || now - tPlace >= 15000)) { tPlace = now ? now : 1; goF = true; logLine("pip: a saved place of the factory navigation: our whole route start"); }

@@ -106,3 +106,7 @@ v2.3, the CarPlay voice without a destination (src/voice.h, voiceCopy in src/pro
   OpenStreetMap and is itself under the ODbL 1.0; the PolyForm terms of the program do not apply to it. The extract of 2026-12-27 was made by Geofabrik.
   How the way is found on it (src/streets.h), the mini map (src/minimap.h) and its picture (src/pipdraw.h) are by 상허니; the picture follows the look of
   the factory's own junction view.
+
+* The HUD's recovery (v4.3, src/piprules.h Anew): that the instruments tell a picture begun anew with one more newDisplaySink, and that the connection is then to
+  be opened again, is a finding of NEXTHUD v2.0.3 (https://github.com/G30-ID6/NEXTHUD); the rule and the code are by 상허니. PolyForm Noncommercial 1.0.0.
+  Required Notice: Copyright 2026 CopyLeftS - NEXTHUD additions and changes (https://github.com/G30-ID6/NEXTHUD)

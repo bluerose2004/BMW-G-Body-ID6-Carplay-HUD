@@ -166,6 +166,31 @@ struct Repair {
 };
 // v6.1: the count of the factory navigation's registrations, as the watch gives it (rgkombi.cpp): one more -> true a second later, once in 15 s at most.
 // The first number seen, and a smaller one (the watch began anew), are only taken down
+// v4.3, 상허니 (2026-12-31 22:36 "자동복구만 반영"): the instruments and the head unit had lost each other for some seconds and the instruments began the HUD's
+// picture anew: our connections stay, all we send is taken and nothing is seen. They tell it with one more newDisplaySink for the same HUD. That sign, and that the
+// connection has to be opened anew, is NEXTHUD's finding (v2.0.3, https://github.com/G30-ID6/NEXTHUD, CopyLeftS); the rule here is our own:
+// 2 s after the sign, never under a warning of the car; the next one 30 s later at the earliest, then 2 minutes, then 10 (a sign that keeps coming must not
+// make the HUD blink), from the start again after half an hour without one. A sign within 5 s of a route start of ours may be the answer to it: only
+// taken when the factory navigation registered anew as well (reg: its count) in the last 10 s
+struct Anew {
+  u32 tDue = 0, tDone = 0, tOwn = 0, tReg = 0; int n = 0, reg = -1; bool any = false;
+  void own(u32 now) { tOwn = now ? now : 1; }
+  void opened(u32 now) { own(now); tDue = 0; }
+  bool told(u32 now) {                                               // the sign came; false: taken for the answer to our own start
+    if (tOwn && now - tOwn < 5000 && !(tReg && now - tReg < 10000)) return false;
+    if (any && now - tDone > 1800000u) n = 0;
+    const u32 gap = n < 2 ? 30000u : n < 3 ? 120000u : 600000u;
+    if (!tDue) { tDue = any && now - tDone + 2000 < gap ? tDone + gap : now + 2000; if (!tDue) tDue = 1; }
+    return true;
+  }
+  bool step(u32 now, int count, bool warn) {                          // true: close and open now
+    if (reg >= 0 && count > reg) tReg = now ? now : 1;
+    reg = count;
+    if (!tDue || warn || (int)(now - tDue) < 0) return false;
+    tDue = 0; tDone = now; any = true; n++;
+    return true;
+  }
+};
 struct Retake {
   int seen = -1;
   u32 tDue = 0, tDone = 0;
