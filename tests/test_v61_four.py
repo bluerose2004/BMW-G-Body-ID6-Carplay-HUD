@@ -36,5 +36,5 @@ int main() { piprules::Retake r; struct { u32 t; int n; } e[] = { %s }; for (u32
         self.assertGreater(sum(w) / 8, .88); self.assertLess(max(w), 1.2); self.assertEqual(rd('pipon.h').count('kSteerTurn / 1000'), 2)
     def test_ask(self):
         s = rd('cpm.cpp'); f = s[s.index('void cdsAskAgain(u32 now) {'):]; f = f[:f.index('\n}\n')]
-        for w in ('times >= 3', '!g_cdsRemove', 'g_askBarred', '< 45000', 'numIn(g_cdsVal[3]) < 300', 'flagSet(kAskTry, true)'): self.assertIn(w, f)
+        for w in ('times < 3 ? 120000u : 600000u', '!g_cdsRemove', 'g_askBarred', '< 45000', 'numIn(g_cdsVal[3]) < 300', 'flagSet(kAskTry, true)'): self.assertIn(w, f)
 if __name__ == '__main__': unittest.main()

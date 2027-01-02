@@ -204,7 +204,10 @@ class Boot(unittest.TestCase):
         (self.d / 'voice/try').write_text('3')
         self.run_boot(wait=0)
         self.assertFalse(self.sys.exists())
-        self.assertFalse((self.d / 'kombi_voice').exists())
+        self.assertTrue((self.d / 'kombi_voice').exists())   # 상허니 (2027-01-02): left out once, the driver's switch stays, then tried again
+        self.assertEqual((self.d / 'voice/try').read_text().strip(), '2')
+        self.run_boot(wait=1.6)
+        self.assertTrue(self.linked())
 
     def test_safe_mode(self):
         self.run_boot(hmi=True, wait=0)

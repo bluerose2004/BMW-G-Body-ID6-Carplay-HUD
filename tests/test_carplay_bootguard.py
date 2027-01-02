@@ -168,12 +168,53 @@ class BootGuard(unittest.TestCase):
         self.assertTrue(boot())   # one and two starts cut short: still on
         self.assertTrue(boot())
         self.assertEqual((self.d / 'pip_try').read_text().strip(), '3')
-        self.assertFalse(boot())  # the third: off
-        self.assertTrue((self.d / 'pip_off').exists())
+        # 상허니 (2027-01-02): three short ones no longer switch it off: it begins a minute late, and a short start never gets that far
+        def tries(): p = self.d / 'pip_try'; return p.read_text().strip() if p.exists() else None
+        off = lambda: (self.d / 'pip_off').exists()
+        for i in range(4): self.assertTrue(boot()); self.assertEqual(tries(), '3'); self.assertFalse(off())
+        self.assertIn('begins in 60 s', self.log.read_text())
+        (self.d / 'pip_try').write_text('4')                       # it began, a minute late, and died: off for that start and two more, then once more
+        for i in range(3): self.assertFalse(boot()); self.assertTrue(off()); self.assertIsNone(tries())
+        self.assertTrue(boot()); self.assertFalse(off()); self.assertEqual(tries(), '3')
+        (self.d / 'pip_try').unlink()                              # 60 s lived through
+        self.assertTrue(boot()); self.assertEqual(tries(), '1')
+        (self.d / 'pip_try').unlink(); (self.d / 'pip_off').write_text('1')   # one an earlier version left
+        self.assertFalse(boot()); self.assertFalse(boot()); self.assertTrue(boot())
         u = (BOOT.parent / 'usb.sh').read_text()
-        self.assertIn('rm -f $c/pip_try $c/pip_off $c/voice/try', u[u.index('reboot_unit() {'):])
-        (self.d / 'pip_off').unlink()
-        self.assertTrue(boot())
+        self.assertIn('rm -f $c/pip_try $c/pip_off $c/cds_* $c/kick_* $c/voice/try', u[u.index('reboot_unit() {'):])
+
+    def test_the_updates_copy_goes(self):
+        # 상허니 (2027-01-02 14:09 "100mb가 줄었어"): what an update was installed from, 36 MB, is not kept; never while one runs
+        import time
+        up = self.tmp / 'up'; (up / 'CPA_own_v4.4/plugin').mkdir(parents=True); (up / 'mine').mkdir(); (up / 'installed').write_text('x'); (self.pl / 'usb.sh').write_text('x')
+        e = dict(os.environ, CPM_DIR=str(self.d), CPM_PLUGIN_DIR=str(self.pl), CPM_LOG=str(self.log), CPM_UP=str(up))
+        def boot(): subprocess.run(['ksh', str(BOOT)], env=e, check=True, stderr=subprocess.DEVNULL); time.sleep(1)
+        (up / 'usb.lock').write_text('1'); boot(); self.assertTrue((up / 'CPA_own_v4.4').exists()); (up / 'usb.lock').unlink()
+        (up / 'inst.lock').mkdir(); boot(); self.assertTrue((up / 'CPA_own_v4.4').exists()); (up / 'inst.lock').rmdir()
+        boot(); self.assertEqual(sorted(p.name for p in up.iterdir()), ['installed', 'mine']); self.assertRegex(self.log.read_text(), r'room: \d+ KB free')
+
+    def test_old_logs_go_after_an_update(self):
+        # 상허니 (2027-01-02 14:11): files no version writes any more, and after an install the logs of earlier starts but for the newest
+        import time
+        up = self.tmp / 'up'; up.mkdir(); k = self.d / 'logs'; k.mkdir(exist_ok=True); (self.pl / 'usb.sh').write_text('x'); (up / 'upload').mkdir()
+        e = dict(os.environ, CPM_DIR=str(self.d), CPM_PLUGIN_DIR=str(self.pl), CPM_LOG=str(self.log), CPM_UP=str(up))
+        def boot(): subprocess.run(['ksh', str(BOOT)], env=e, check=True, stderr=subprocess.DEVNULL); time.sleep(1)
+        for n in ('cpa-conn.log', 'cpa-conn.log.3', 'carplaymenu.log', 'carplaymenu.log.1', 'carplaymenu.log.2', 'carplaymenu.log.old', 'cpa-pip.log', 'cpa-pip.log.2', 'cpa-stall.log', 'cpa-stall.v59', 'other.log', 'note.txt', 'nexthud.log.3'): (k / n).write_text(n)
+        for i in range(5): (up / ('rghook.log' + ('.%d' % i if i else ''))).write_text('x')
+        boot()                                                     # boot.sh first turns each into the next number
+        self.assertEqual(sorted(p.name for p in k.iterdir()), ['carplaymenu.log', 'carplaymenu.log.1', 'cpa-pip.log.1', 'cpa-stall.log', 'cpa-stall.v59', 'nexthud.log.3', 'note.txt', 'other.log'])
+        self.assertEqual((k / 'carplaymenu.log.1').read_text(), 'carplaymenu.log'); self.assertEqual(sorted(p.name for p in up.iterdir()), ['rghook.log', 'rghook.log.1'])
+        for i in range(5): boot()                                  # no update: the four before are kept as ever
+        self.assertTrue((k / 'carplaymenu.log.4').exists()); (k / 'cpa-conn.log.1').write_text('x'); boot(); self.assertFalse((k / 'cpa-conn.log.1').exists())
+
+    def test_pip_a_minute_late(self):
+        (self.pl / 'hud_only').write_text('1'); (self.d / 'kombi_pip').write_text('1'); (self.pl / 'libcpprobe.so').write_text(''); (self.d / 'pip_try').write_text('3')
+        e = dict(os.environ, CPM_DIR=str(self.d), CPM_PLUGIN_DIR=str(self.pl), CPM_LOG=str(self.log), CPM_PIP='1', CPM_PPID=str(self.tmp / 'pid'), CPM_PIP_LATE='2')
+        subprocess.run(['ksh', str(BOOT)], env=e, check=True, stderr=subprocess.DEVNULL); import time
+        try:
+            self.assertEqual((self.d / 'pip_try').read_text().strip(), '3'); time.sleep(3); self.assertEqual((self.d / 'pip_try').read_text().strip(), '4')
+        finally:
+            k = (self.tmp / 'pid').read_text().strip(); subprocess.run(['pkill', '-P', k]); subprocess.run(['kill', k]); subprocess.run(['pkill', '-f', str(BOOT)])
 
     def test_v24_age(self):
         # car 2026-12-25 17:45:33: a state written a few ms after "now" was read closed the HUD for a second

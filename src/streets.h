@@ -9,7 +9,8 @@
 namespace streets {
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned u32; typedef signed char s8;
 struct P { int x, y; };
-struct Turn { int d, want; };                                        // 0.1 m from here on; degrees, + right; 35 = slightly, 180 = back
+struct Turn { int d, want; bool round; int exit; };                  // 0.1 m from here on; degrees, + right; 35 = slightly, 180 = back; round: a roundabout,
+//   // want: the way out against the way in, exit: the number of it, 0 = not told (상허니, 2027-01-02 07:31 "미니맵모드에서 회전과 회전교차로 방향 표시가 잘 안되")
 const int kTiles = 4, kTile = 20480, kLinks = 3000, kNodes = 4096, kTree = 1600, kTrack = 11, kEnds = 160, kPts = 420, kStack = 700;
 inline int iabs(int v) { return v < 0 ? -v : v; }
 inline int len(int x, int y) { x = iabs(x); y = iabs(y); int s = 0; while (x > 30000 || y > 30000) { x >>= 1; y >>= 1; s++; } return roadkind::root((u32)(x * x) + (u32)(y * y)) << s; }
@@ -24,7 +25,9 @@ inline int ang(int x, int y) {                                       // 0 = nort
 }
 inline int dif(int a, int b) { int d = a - b; while (d > 2880) d -= 5760; while (d < -2880) d += 5760; return d; }
 struct Par { int ta, td, bend, far, sig, rank, miss, wrong, unsaid, first, look, ok, shift; };
-const Par kPar = { 30, 120, 30, 450, 70, 154, 2304, 307, 384, 230, 3300, 768, 100 };
+// first, wrong, inner (600), the 8 m (2027-01-02 19:33, 해솔: "주행 로그를 보고 오류가 없는지"): on roads of two carriageways the way lay on the other one 9.7 % of
+// the time, since the head unit's place stands up to 15 m beside the road; now 0.7 %, and the way ahead is found more often. 230, 307, 102 and no metres before
+const Par kPar = { 30, 120, 30, 450, 70, 154, 2304, 1200, 384, 1200, 3300, 768, 100 };
 struct Map {
   roadkind::Io io; bool ok, tried; u32 dir, n, reads;                // dir: where the file's list of squares begins
   u32 key[kTiles]; u32 used[kTiles]; int tl[kTiles]; u32 tick; alignas(4) u8 buf[kTiles][kTile];
@@ -90,7 +93,7 @@ struct Map {
       for (int o = 0; o + 6 <= tl[t[i]];) {
         const u8 *r = buf[t[i]] + o; const u32 w = word(r); const int m = (int)(w >> 27) + 1; o += 4 + (m - 1) * 2;
         if (m < 2 || o > tl[t[i]]) break;
-        if ((int)(w >> 22 & 7) > smallest) continue;
+        if ((int)(w >> 22 & 7) > smallest && (w >> 22 & 7) != 5) continue;
         int u = tx + (int)(w & 2047), v = ty + (int)(w >> 11 & 2047); const int u0 = u, v0 = v; int a0 = u, a1 = u, b0 = v, b1 = v;
         const s8 *q = (const s8 *)(r + 4);
         for (int j = 0; j + 1 < m; j++) { u += q[j * 2]; v += q[j * 2 + 1]; if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v; }
@@ -117,8 +120,10 @@ struct Map {
     for (int j = 0; j < m; j++) { const P w = { X(u), Y(v) }; p[e & 1 ? m - 1 - j : j] = w; if (j + 1 < m) { u += q[j * 2]; v += q[j * 2 + 1]; } }
     return m;
   }
-  int cls(int e) const { return word(l[e >> 1].r) >> 22 & 7; }
+  int cls(int e) const { const int c = word(l[e >> 1].r) >> 22 & 7; return c == 5 ? 2 : c; }
+  bool ring(int e) const { return (word(l[e >> 1].r) >> 22 & 7) == 5; }      // of a roundabout
   bool wrong(int e) const { return (word(l[e >> 1].r) >> 25 & 3) == (e & 1 ? 1u : 2u); }
+  bool one(int e) const { return (word(l[e >> 1].r) >> 25 & 3) == (e & 1 ? 2u : 1u) && !ring(e); }
   int from(int e) const { return e & 1 ? l[e >> 1].b : l[e >> 1].a; }
   int to(int e) const { return e & 1 ? l[e >> 1].a : l[e >> 1].b; }
 };
@@ -133,14 +138,14 @@ struct Line {
   }
   int head(int a, int b) const { const P u = at(a), v = at(b); return ang(v.x - u.x, v.y - u.y); }
 };
-struct Found { int n, cost, margin, t0, tries, ends; bool capped; int spot; };   // spot: where on the line the first turn is, -1 none
+struct Found { int n, cost, margin, t0, tries, ends; bool capped; int spot, out, then; };   // then: the second turn, -1 none.   // spot: where on the line the first turn is, -1 none; out: where it is over (a roundabout's way out)
 //   // n 0: nothing; t0: where on the line the car is
 struct Finder {
   struct Node { short edge, up; int s, cost; u8 d[kTrack]; } t[kTree]; int nt;
   short stack[kStack]; short end[kEnds]; Line w, best; P e[kEnds]; int c[kEnds];
   P startAt[24]; int startK[24]; int ns;
   int tl[kTrack]; int nk; int most;                            // most: how many pieces of street a search may look at (set by who asks)
-  void lay(Node &a, const P *trk, const P *p, int m, int s0) const {   // the way driven beside this piece
+  void lay(Node &a, const P *trk, const P *p, int m, int s0, bool own = false) const {   // the way driven beside this piece
     int s = s0;
     for (int i = 0; i + 1 < m; i++) {
       const int vx = p[i + 1].x - p[i].x, vy = p[i + 1].y - p[i].y, L = len(vx, vy); if (L <= 0) continue;
@@ -150,6 +155,8 @@ struct Finder {
         int f = (qx * vx + qy * vy) / L; f = f < 0 ? 0 : f > L ? L : f;
         if (iabs(s + f - tl[k]) >= 250) continue;
         int d = len(qx - vx * f / L, qy - vy * f / L) * 2 / 5; if (d > 255) d = 255;      // quarters of a metre
+        if (own) { d -= 32;   // a one-way street driven the right way: 8 m nearer
+          if (d < 0) d = 0; }
         if (d < a.d[k]) a.d[k] = (u8)d;
       }
       s += L;
@@ -188,7 +195,7 @@ struct Finder {
   }
   static int cost(const Node &a) { return a.cost & 0xffffff; }
   Found once(const Map &g, const P *trk, int nTrk, int goal, const Turn *tu, int nTu, const Par &q) {
-    Found r = { 0, 0, 0, 0, 0, 0, false, -1 };
+    Found r = { 0, 0, 0, 0, 0, 0, false, -1, -1, -1 };
     nk = nTrk; tl[0] = 0; for (int i = 1; i < nk; i++) tl[i] = tl[i - 1] + len(trk[i].x - trk[i - 1].x, trk[i].y - trk[i - 1].y);
     const int T0 = tl[nk - 1], total = T0 + goal, hd = ang(trk[nk > 3 ? 3 : nk - 1].x - trk[0].x, trk[nk > 3 ? 3 : nk - 1].y - trk[0].y);
     int D[3], ne = 0, sp = 0; for (int i = 0; i < nTu; i++) D[i] = T0 + tu[i].d + q.shift;
@@ -208,7 +215,7 @@ struct Finder {
         startAt[ns] = bp; startK[ns] = bk;
         Node &a = t[nt]; a.edge = (short)(i * 2 + o); a.up = -1; a.cost = (g.wrong(a.edge) ? q.first : 0) | ns << 24; for (int k = 0; k < kTrack; k++) a.d[k] = 255;
         ns++; p[bk] = bp; a.s = 0; for (int k = bk; k + 1 < m; k++) a.s += len(p[k + 1].x - p[k].x, p[k + 1].y - p[k].y);
-        lay(a, trk, p + bk, m - bk, 0); stack[sp++] = (short)nt++;
+        lay(a, trk, p + bk, m - bk, 0, g.one(a.edge)); stack[sp++] = (short)nt++;
       }
     }
     while (sp) {
@@ -217,11 +224,12 @@ struct Finder {
       const Node a = t[i]; const int tc = along(a, q);
       if (tc > 1536) continue;
       if (a.s >= total) { if (ne < kEnds) end[ne++] = (short)i; else r.capped = true; continue; }
-      bool nearT = false, uturn = false; for (int k = 0; k < nTu; k++) if (iabs(a.s - D[k]) < q.far + 150) { nearT = true; if (iabs(tu[k].want) > 150) uturn = true; }
+      bool nearT = false, uturn = false; for (int k = 0; k < nTu; k++) if (a.s > D[k] - q.far - 150 && a.s < D[k] + q.far + (tu[k].round ? 1500 : 150)) { nearT = true; if (iabs(tu[k].want) > 150 && !tu[k].round) uturn = true; }
       const P z = back(g, i, 0), y = back(g, i, 120); const int h0 = ang(z.x - y.x, z.y - y.y);
       int e_[12], x_[12], m = 0, b = 9999;
       for (int e = g.head[g.to(a.edge)]; e >= 0 && m < 12; e = g.next[e]) {
         if (e == (a.edge ^ 1) && !uturn) continue;
+        if (g.ring(e) && g.wrong(e)) continue;                        // nobody drives a roundabout the other way round
         bool been = false; for (int j = i; j >= 0 && !been; j = t[j].up) been = t[j].edge == e; if (been) continue;
         P p[256]; const int k = g.points(e, p, 256); if (k < 2) continue;
         int s = 0, j = 1; P f = p[k - 1];
@@ -231,7 +239,7 @@ struct Finder {
       if (!m) { if (total - a.s < 250) { if (ne < kEnds) { t[i].cost += 256; end[ne++] = (short)i; } else r.capped = true; } continue; }
       for (int k = m - 1; k >= 0; k--) {
         const int e = e_[k], up = g.cls(e) - g.cls(a.edge); const bool odd = g.wrong(e) && !g.wrong(a.edge); int more;
-        if (a.s < T0 - 50) more = g.wrong(e) ? 102 : 0;
+        if (a.s < T0 - 50) more = g.wrong(e) ? 600 : 0;
         else {
           more = odd ? q.wrong : 0;
           if (!nearT) {
@@ -241,7 +249,7 @@ struct Finder {
         }
         if (nt >= kTree || sp >= kStack) { r.capped = true; break; }
         Node &c_ = t[nt]; c_ = a; c_.edge = (short)e; c_.up = (short)i; c_.cost = cost(a) + more;
-        if (a.s < T0 + 260) { P p[256]; const int j = g.points(e, p, 256); lay(c_, trk, p, j, a.s); }
+        if (a.s < T0 + 260) { P p[256]; const int j = g.points(e, p, 256); lay(c_, trk, p, j, a.s, g.one(e)); }
         c_.s = a.s + g.l[e >> 1].len; stack[sp++] = (short)nt++;
       }
     }
@@ -249,10 +257,33 @@ struct Finder {
     for (int i = 0; i < ne; i++) {
       c[i] = 0x7fffffff; const Node &a = t[end[i]];
       if (!build(g, end[i])) continue;
-      const int last = w.s[w.n - 1], top = total < last ? total : last; int m = 0, used = T0 - 200, spot[3], np = 0;
+      const int last = w.s[w.n - 1], top = total < last ? total : last; int m = 0, used = T0 - 200, spot[3], np = 0, over = -1;
       for (int k = 0; k < nTu; k++) {
         if (D[k] > total - 60) break;
         int b = q.miss, bs = D[k]; const int want = tu[k].want * 16;
+        if (tu[k].round) {                                             // onto the ring, out of it: the angle between the two, and which way out it is
+          int in = -1, out = -1, exits = 0;
+          for (int j = end[i]; j >= 0; j = t[j].up) {                  // from the end back: the ring nearest to where the phone says it is
+            if (!g.ring(t[j].edge)) continue;
+            int o1 = t[j].s, n1 = 0, s0 = o1;
+            for (; j >= 0 && g.ring(t[j].edge); j = t[j].up) {
+              bool way = false; for (int x = g.head[g.to(t[j].edge)]; x >= 0; x = g.next[x]) way = way || (!g.ring(x) && !g.wrong(x)); if (way) n1++;
+              s0 = t[j].up >= 0 ? t[t[j].up].s : 0;
+            }
+            if (s0 > used && iabs(s0 - D[k]) < 600 && (in < 0 || iabs(s0 - D[k]) < iabs(in - D[k]))) { in = s0; out = o1; exits = n1; }
+            if (j < 0) break;
+          }
+          if (in >= 0) {
+            if (out + 200 > last) b = 1024;                            // still in it where the way ends
+            else {
+              int o = iabs(dif(dif(w.head(out + 60, out + 260 < last ? out + 260 : last), w.head(in - 260, in - 60)), want)) - 240; const bool told = tu[k].want < 800; if (o < 0 || !told) o = 0;
+              int u = o * 16 / 40; if (u > 768) u = 768; const int f = (in - D[k]) * 256 / 300;
+              b = (u * u >> 8) + (int)((u32)(f * f) >> 8); if (tu[k].exit > 0) { const int e1 = iabs(exits - tu[k].exit); b += (e1 > 2 ? 2 : e1) * (told ? 200 : 500); }
+            }
+            m += b; used = out; if (!np) over = out; spot[np++] = in; continue;
+          }
+          m += 256; if (tu[k].want > 800) { m += q.miss / 2; continue; }    // no ring there: a crossing with something in its middle
+        }
         for (int s = D[k] - q.far > used + 60 ? D[k] - q.far : used + 60; s <= D[k] + q.far; s += 40) {
           if (s > last - 60) break;
           const int v = dif(w.head(s + 20, s + 220), w.head(s - 220, s - 20)); int o;
@@ -262,16 +293,22 @@ struct Finder {
           int u = o * 16 / q.ta; if (u > 768) u = 768; const int f = (s - D[k]) * 256 / q.td, x = (u * u >> 8) + (int)((u32)(f * f) >> 8);
           if (x < b) { b = x; bs = s; }
         }
-        m += b; used = bs; spot[np++] = bs;
+        // 상허니 (2027-01-02 15:51 "신호대기로 정차하니 미니맵이 유턴 표시로 바뀌었음"): over a road of two carriageways a left turn has two bends some 15 m apart; taken at both
+        // the way came back beside itself, and the angle was measured between the two. Seen from 35 m before to 35 m behind it is no turn about
+        if (!tu[k].round && iabs(tu[k].want) < 130 && !(k + 1 < nTu && tu[k + 1].d - tu[k].d < 900)) {
+          const int z0 = bs - 550 > 0 ? bs - 550 : 0, z1 = bs + 550 < last ? bs + 550 : last;
+          if (bs - 300 - z0 > 60 && z1 - bs - 300 > 60) { const int v = dif(w.head(bs + 300, z1), w.head(z0, bs - 300)); if (iabs(v) > 2240 && iabs(iabs(v) - iabs(want)) > 800) m += 1536; }
+        }
+        m += b; used = bs; if (!np) over = bs; spot[np++] = bs;
       }
       for (int j = end[i]; t[j].up >= 0; j = t[j].up) {                   // junctions where it bends and nobody said so
-        const int x = t[t[j].up].s; if (x <= T0 - 30 || x >= top - 100) continue;
+        const int x = t[t[j].up].s; if (x <= T0 - 30 || x >= top - 100 || g.ring(t[j].edge) || g.ring(t[t[j].up].edge)) continue;
         const int v = dif(w.head(x + 10, x + 140), w.head(x - 140, x - 10)); if (iabs(v) <= 880) continue;
         bool said = false; for (int k = 0; k < np; k++) if (iabs(x - spot[k]) < 260 && ((tu[k].want > 0) == (v > 0) || iabs(tu[k].want) > 150)) said = true;
         if (!said) m += g.cls(t[j].edge) == 4 ? q.unsaid / 2 : q.unsaid;
       }
       c[i] = cost(a) + m + along(a, q) * 11 / 5; e[i] = w.at(total);
-      if (c[i] < bc) { bc = c[i]; best = w; r.n = w.n; r.spot = np ? spot[0] : -1; }
+      if (c[i] < bc) { bc = c[i]; best = w; r.n = w.n; r.spot = np ? spot[0] : -1; r.then = np > 1 ? spot[1] : -1; r.out = over; }
     }
     if (!r.n) return r;
     r.cost = bc; r.t0 = T0; r.ends = ne; r.margin = 2304;
@@ -282,7 +319,7 @@ struct Finder {
   // trk: places driven, oldest first, some 9 m apart, the last is now
   Found find(const Map &g, const P *trk, int n, int goal, const Turn *tu, int nTu, const Par &q = kPar) {
     int far = goal; if (nTu > 1 && tu[1].d + 350 <= q.look && tu[1].d + 350 > goal) far = tu[1].d + 350;
-    Found b = { 0, 0, 0, 0, 0, 0, false, -1 }; alignas(8) static Line keep; int tries = 0;
+    Found b = { 0, 0, 0, 0, 0, 0, false, -1, -1, -1 }; alignas(8) static Line keep; int tries = 0;
     for (int o = 0; o < 3; o++) {
       const int m = o == 0 ? n : o == 1 ? (n + 2) * 3 / 5 : (n + 2) / 3; if (m < 3 || (o && m >= n)) continue;
       for (int f = 0; f < (far > goal ? 2 : 1); f++) {

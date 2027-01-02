@@ -31,7 +31,7 @@ class Below(unittest.TestCase):
             c = os.path.join(d, 'a.cpp'); open(c, 'w').write(SRC)
             subprocess.check_call(['g++', '-std=c++14', '-w', '-DPIP_HOST', '-DKOMBI_HOST', '-I' + os.path.join(HERE, 'src'), '-o', os.path.join(d, 'a'), c])
             o = subprocess.check_output([os.path.join(d, 'a')], text=True).splitlines()
-        self.assertEqual(o[0], '03 0e 0a 0b 0a 10:010101000000020106 0a:0:1 0c 04 09 09 ok')   # the first lane: to take, two ways, straight + left; no arrow of its own
+        self.assertEqual(o[0], '03 0e 0a 0b 0a 10:010101000000010600 0a:0:1 0c 04 09 09 ok')   # the first lane: to take, of straight + left the one to drive alone (left, 2027-01-02); no arrow of its own
         self.assertEqual(o[1], '03 0e 0a 0b 0a 0a:0:0 0c 04 09 09 ok')                          # no row: named no more
         self.assertEqual(o[2], 'refused')
         self.assertEqual(o[3].split(), ['4000/3', '22300/0'])   # one row; a gap of 1 s and a flicker send nothing; it goes 2.5 s after it went

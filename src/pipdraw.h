@@ -239,8 +239,13 @@ static const Col DIM    = { 150, 158, 170 };
 static const Col CYAN   = { 79, 195, 247 };
 static const Col RED    = { 255, 72, 60 };
 static const Col ORANGE = { 255, 146, 48 };
+const int kQuickM = 150;   // a turn this near behind another one
 static const Col YELLOW = { 255, 210, 64 };
 static const Col GREEN  = { 84, 214, 152 };
+// v4.4, 상허니 (2027-01-01 15:16 "정차, 안심주행, 일반모드와 AR모드에서 회색글씨를 흰색으로 바꾸는 설정을 넣어줘"): the menu's row: the words drawn in grey are white. Not the
+// sport gauges and the parking sensors, where the grey tells the unit from the value
+static bool g_whiteText;
+inline Col grey(Col c) { return g_whiteText ? WHITE : c; }
 
 struct Canvas {
   u8 *px;
@@ -436,8 +441,8 @@ inline void songLine(Canvas &c, int x, int baseline, int maxW, const char *title
       if (note) pen = songPart(c, pen, end, baseline, "\xe2\x99\xaa ", CYAN, 255, cut, f);
       pen = songPart(c, pen, end, baseline, title, col, 255, cut, f);
       if (artist && artist[0]) {
-        pen = songPart(c, pen, end, baseline, " \xc2\xb7 ", DIM, 220, cut, f);
-        songPart(c, pen, end, baseline, artist, DIM, 220, cut, f);
+        pen = songPart(c, pen, end, baseline, " \xc2\xb7 ", grey(DIM), g_whiteText ? 255 : 220, cut, f);
+        songPart(c, pen, end, baseline, artist, grey(DIM), g_whiteText ? 255 : 220, cut, f);
       }
       if (!off64) break;
     }
@@ -452,8 +457,8 @@ inline void songLine(Canvas &c, int x, int baseline, int maxW, const char *title
   if (note) pen = songPart(c, pen, end, baseline, "\xe2\x99\xaa ", CYAN, 255, cut, f);
   pen = songPart(c, pen, end, baseline, title, col, 255, cut, f);
   if (!cut && artist && artist[0]) {
-    pen = songPart(c, pen, end, baseline, " \xc2\xb7 ", DIM, 220, cut, f);
-    songPart(c, pen, end, baseline, artist, DIM, 220, cut, f);
+    pen = songPart(c, pen, end, baseline, " \xc2\xb7 ", grey(DIM), g_whiteText ? 255 : 220, cut, f);
+    songPart(c, pen, end, baseline, artist, grey(DIM), g_whiteText ? 255 : 220, cut, f);
   }
 }
 
@@ -528,7 +533,7 @@ inline int dateClock(Canvas &c, const Inputs &in, const pipart::Font &f, const p
     d[0] = (char)('0' + in.dateMo / 10); d[1] = (char)('0' + in.dateMo % 10); d[2] = '.';
     d[3] = (char)('0' + in.dateD / 10); d[4] = (char)('0' + in.dateD % 10); d[5] = 0;
     r[n++] = { d, &f, col, f.cap / 4 * K + 2 * K };
-    r[n++] = { in.weekday >= 0 && in.weekday < 7 ? kWd[in.weekday] : "", &fw, DIM, f.cap / 2 * K + 2 * K };
+    r[n++] = { in.weekday >= 0 && in.weekday < 7 ? kWd[in.weekday] : "", &fw, grey(DIM), f.cap / 2 * K + 2 * K };
   }
   clockStr(t, in.clockH, in.clockM);
   r[n++] = { t, &f, col, 0 };
@@ -556,7 +561,7 @@ const char *const kCredit = "\xec\xa7\x80\xeb\x8f\x84 \xec\x9e\x90\xeb\xa3\x8c: 
 static bool g_creditSeen;    // it was drawn in this picture
 inline void roadLine(Canvas &c, const Inputs &in, int x, int baseline, int maxW, bool center,
                      const pipart::Font &f = FSONG) {
-  if (in.credit) { g_creditSeen = true; songLine(c, x, baseline, maxW, kCredit, "", DIM, center, f, false); return; }
+  if (in.credit) { g_creditSeen = true; songLine(c, x, baseline, maxW, kCredit, "", grey(DIM), center, f, false); return; }
   if (in.hideRoad || (!in.road[0] && !in.dong[0])) return;
   // v2.1b (the owner, 2026-12-22 00:17: "날짜 동네명 노래제목 글자크기를 더 키워"): when the road and the neighbourhood do not fit
   // at this size, the neighbourhood alone
@@ -567,7 +572,7 @@ inline void roadLine(Canvas &c, const Inputs &in, int x, int baseline, int maxW,
   if (in.road[0] && in.dong[0] && k + 4 < sizeof line) { line[k++] = ' '; line[k++] = (char)0xC2; line[k++] = (char)0xB7; line[k++] = ' '; }
   for (const char *q = in.dong; *q && k + 1 < sizeof line; q++) line[k++] = *q;
   line[k] = 0;
-  songLine(c, x, baseline, maxW, line, "", DIM, center, f, false);
+  songLine(c, x, baseline, maxW, line, "", grey(DIM), center, f, false);
 }
 inline void signals(Canvas &c, const Inputs &in, int lx, int rx, int y) {
   using namespace pipart;
@@ -800,6 +805,14 @@ inline int laneRow(Canvas &c, const Inputs &in, const Plan &p, int cx, int cy, b
 bool jSignPx(Canvas &c, const Junc &j, int way, int x, int y, int r, int w, Col col);
 struct Glyph;
 struct GlyphAt { int x0, x1, wx; bool wordsL, under; };   // drawn: its left and right end, where the distance goes
+// 상허니 (2027-01-02 07:28 "일반주행모드에서도 과속하면 화살표가 빨간색으로 변해서 깜빡이게 해줘. 깜빡이는건 부드럽게"): over an enforcement's limit the usual picture's arrow goes softly
+// from red to white and back (07:35 "흰색과 빨간색으로 변하는 것으로 깜빡이는 표현으로"), 1.2 s, as bright all the while. -1: not over; else 256 red .. 0 white
+static int g_overK = -1;
+inline int overPulse(u32 now) {
+  int p = (int)(now % 1200) * 512 / 1200; if (p > 256) p = 512 - p;          // up and down
+  const int e = p * p / 256 * (768 - 2 * p) / 256;                            // soft at both ends
+  return 256 - e;
+}
 GlyphAt mainGlyph(Canvas &c, const Inputs &in, int turn, int L, int R, int top, int H, int room);
 // v5.5, 상허니 (2026-12-29 18:16 "일반모드 경로안내 시 500미터 이상 이번경로가 남았을때는 직진 표시로 나오게해"): the large arrow goes straight on until 500 m
 // before the turn; which turn it is stands under "다음" meanwhile. Once the turn is shown a distance that grows a little does not take it away
@@ -856,7 +869,7 @@ inline void drawGuide(Canvas &c, const Inputs &in, const Plan &p) {
   // v2.1b: the sight NEXTHUD measured from its driver's photos (nexthud.h: x 10..266, rows 4..148) as the margins
   // v2.4: the date and the clock 18 px (90 %), the room saved goes to the road and the neighbourhood
   // v4.1: without the date and the clock the road has the row for itself, from its left end
-  const int dw = in.hideDate || in.credit ? -6 * K : dateClock(c, in, FSN, FXXS, 32 * K, yDate * K, DIM, false);
+  const int dw = in.hideDate || in.credit ? -6 * K : dateClock(c, in, FSN, FXXS, 32 * K, yDate * K, grey(DIM), false);
   roadLine(c, in, 32 * K + dw + 6 * K, (yDate + 1) * K, (low ? 236 : 242) * K - (32 * K + dw + 6 * K), false, FSONG);
   if (in.song[0] && !in.hideSong) songLine(c, (low ? 40 : 19) * K, (low ? ySong - 2 : ySong) * K, (low ? 198 : 191) * K, in.song, in.artist, WHITE, false, FSONGM);   // v2.1b: 20 px
   limitBadge(c, in, 14, yBlock);
@@ -886,7 +899,9 @@ inline void drawGuide(Canvas &c, const Inputs &in, const Plan &p) {
   Run dr[2] = { { a, &fd, WHITE, 1 * K }, { "", &fu, WHITE, 0 } };
   if (p.remainM >= 0) dr[1].s = distStr(a, p.remainM); else a[0] = 0;
   const int dw2 = p.remainM >= 0 ? runsW(dr, 2) : 0;
+  g_overK = in.limitOn && in.limitKmh > 0 && in.speed > in.limitKmh ? overPulse(g_drawNow) : -1;
   const GlyphAt at = mainGlyph(c, gi, turn, L, R, yT, H, textW(fd, "8.8") + textW(fu, "km") + 2);   // the widest distance ("1.2km"), so that the sign stands still while it counts
+  g_overK = -1;
   if (dw2) runs(c, dr, 2, at.under ? at.wx - dw2 / 2 : at.wordsL ? at.wx - dw2 : at.wx, base);
   if (turn == T_ARRIVE && in.destSide) destMark(c, in, in.destSide > 0 ? at.x1 - 12 : at.x0 + 12, yT + 22, 1, 10);
   // v2.5 (the owner's drawing, 23:37): OUT beside the stem under the head; v3.3: over the distance
@@ -912,14 +927,16 @@ inline void drawGuide(Canvas &c, const Inputs &in, const Plan &p) {
   if (next) {
     // v3.9 of 2026-12-30, 상허니 (08:38 "다음 글자가 좀 작고 흐려보여"): 16 px, 12 until then; v4.1 (09:21 "글자 화살표 남은 거리가 좀 빡빡해 보이네.1px 줄일까?"): 15,
     // and the pixels won lie between the rows: 5 within the next turn, 6 before the time left, 4 in it
-    wordMid(c, pipart::kWordNext, rx, 35 + dNext, WHITE);
+    // 상허니 (2027-01-02 14:20 "경로안내 품질 높여"): a turn again within 150 m of this one: its arrow and metres orange, so that the lane for it is taken in time
+    const bool quick = !soon && nM > 0 && nM <= kQuickM && p.remainM >= 0 && p.remainM <= 500;
+    wordMid(c, pipart::kWordNext, rx, 35 + dNext, quick ? ORANGE : WHITE);
     const int sm = turnMask(nTurn, true);
     if (!built || !jSignPx(c, sj, 2, rx, (64 + dNext) * K, 11, 4, WHITE)) {
-      c.mask(glowOf(sm), rx, (64 + dNext) * K, WHITE, 50);
-      c.mask(sm, rx, (64 + dNext) * K, WHITE, 235);
+      c.mask(glowOf(sm), rx, (64 + dNext) * K, quick ? ORANGE : WHITE, quick ? 90 : 50);
+      c.mask(sm, rx, (64 + dNext) * K, quick ? ORANGE : WHITE, quick ? 255 : 235);
     }
     const char *u = distStr(b, nM);
-    Run r[2] = { { b, &FXS, WHITE, 1 * K }, { u, &FXXS, LANE, 0 } };
+    Run r[2] = { { b, &FXS, quick ? ORANGE : WHITE, 1 * K }, { u, &FXXS, quick ? ORANGE : grey(LANE), 0 } };
     runs(c, r, 2, rx - runsW(r, 2) / 2, (94 + dNext) * K);
   }
   if (eta) {
@@ -1016,7 +1033,7 @@ inline void drawWarning(Canvas &c, const Inputs &in) {
   c.mask(M_CAM, 118 * K, 26 * K, over ? RED : YELLOW);
   text(c, FXS, 140 * K, 31 * K, "구간단속", over ? RED : YELLOW);
   numStr(a, in.speed);
-  Run r[2] = { { a, &FXL, over ? RED : WHITE, 3 * K }, { "km/h", &FS, DIM, 0 } };
+  Run r[2] = { { a, &FXL, over ? RED : WHITE, 3 * K }, { "km/h", &FS, grey(DIM), 0 } };
   runs(c, r, 2, 104 * K, 106 * K);
   if (in.warnRemainM >= 0) {
     int t = 1000 - in.warnRemainM / 2;                               // permille of the stretch behind us
@@ -1024,7 +1041,7 @@ inline void drawWarning(Canvas &c, const Inputs &in) {
     c.rrect(16 * K * 16, 134 * K * 16, 245 * K * 16, 6 * K * 16, 3 * K * 16, WHITE, 52);
     c.rrect(16 * K * 16, 134 * K * 16, 245 * K * 16 * t / 1000, 6 * K * 16, 3 * K * 16, over ? RED : YELLOW);
     const char *u = distStr(a, in.warnRemainM);
-    Run q[3] = { { "남은", &FXS, DIM, 4 * K }, { a, &FXS, WHITE, 2 * K }, { u, &FXS, DIM, 0 } };
+    Run q[3] = { { "남은", &FXS, grey(DIM), 4 * K }, { a, &FXS, WHITE, 2 * K }, { u, &FXS, grey(DIM), 0 } };
     runs(c, q, 3, 261 * K - runsW(q, 3), 125 * K);
   }
 }
@@ -1279,7 +1296,7 @@ inline void drawCruise(Canvas &c, const Inputs &in) {
   const int yDate = low ? 118 : 20;   // v4.3: the rows as on the directions screen
   signalsSmall(c, in, (low ? 19 : 18) * K, (low ? 250 : 258) * K, (low ? 112 : 14) * K);
   // v2.1b: the sight NEXTHUD measured from its driver's photos (nexthud.h: x 10..266, rows 4..148) as the margins
-  const int dw = in.hideDate || in.credit ? -6 * K : dateClock(c, in, FSN, FXXS, 31 * K, yDate * K, DIM, false);   // v4.3: 16 px
+  const int dw = in.hideDate || in.credit ? -6 * K : dateClock(c, in, FSN, FXXS, 31 * K, yDate * K, grey(DIM), false);   // v4.3: 16 px
   roadLine(c, in, 31 * K + dw + 6 * K, (yDate + 1) * K, (low ? 236 : 244) * K - (31 * K + dw + 6 * K), false, FSONG);
   limitBadge(c, in, 14, low ? 5 : 28);
   if (low) {
@@ -1288,7 +1305,7 @@ inline void drawCruise(Canvas &c, const Inputs &in) {
     // without the enforcement block the song takes its room (the title is not cut short)
     const int sx = in.limitOn ? 14 + limitW(in) + 8 : 40 * K;
     songLine(c, sx, 54 * K, 266 * K - sx, in.song, "", WHITE, false, FSONGM);
-    if (in.artist[0]) songLine(c, sx + 16 * K, 74 * K, 250 * K - sx, in.artist, "", DIM, false, FSONG, false);
+    if (in.artist[0]) songLine(c, sx + 16 * K, 74 * K, 250 * K - sx, in.artist, "", grey(DIM), false, FSONG, false);
   }
   if (!in.hideRpm) {
     // v4.7 (the owner, 2026-12-23 21:38: "안심주행과 정차 시 rpm 정보는 기어표시 옆으로 이동해줘"): right of the gear on both layouts, the
@@ -1898,7 +1915,7 @@ inline bool arRuns(const Inputs &in, int turnM) {
 inline int arDist(Canvas &c, int x, int base, int m, const pipart::Font &f, Col col, int mode) {   // mode 0 from x, 1 round x, 2 up to x
   char a[12];
   const char *u = distStr(a, m);
-  Run r[2] = { { a, &f, col, 2 }, { u, &FXXS, col.b == WHITE.b ? ARDIM : col, 0 } };
+  Run r[2] = { { a, &f, col, 2 }, { u, &FXXS, col.b == WHITE.b ? grey(ARDIM) : col, 0 } };
   const int w = runsW(r, 2);
   runs(c, r, 2, mode == 0 ? x : mode == 1 ? x - w / 2 : x - w, base);
   return w;
@@ -1909,7 +1926,7 @@ inline int arCam(Canvas &c, int x, int base, const char *s, const pipart::Font &
   while (((*s >= '0' && *s <= '9') || *s == '.') && k < 7) n[k++] = *s++;
   n[k] = 0;
   while (*s == ' ') s++;
-  Run r[2] = { { n, &f, col, 2 }, { *s == 'k' || *s == 'K' ? "km" : "m", &FXXS, col.b == WHITE.b ? ARDIM : col, 0 } };
+  Run r[2] = { { n, &f, col, 2 }, { *s == 'k' || *s == 'K' ? "km" : "m", &FXXS, col.b == WHITE.b ? grey(ARDIM) : col, 0 } };
   if (!only) runs(c, r, 2, x, base);
   return runsW(r, 2);
 }
@@ -2443,7 +2460,8 @@ inline GlyphAt mainGlyph(Canvas &c, const Inputs &in, int turn, int L, int R, in
   }
   // v3.5, 상허니 (2026-12-28 12:54: "흰색으로 하고 출구 안내 화살표만 주황색으로"): the way white, the way out orange (red until v3.4);
   // the roundabout's goes with it (v4.0: "회전교차로로 OUT 색이랑 동일하게")
-  const Col way = g.red ? ORANGE : WHITE, other = g.red ? WHITE : j.kind && !j.beside ? Col{ 205, 212, 220, 0 } : Col{ 178, 186, 197, 0 };
+  const int ok = g_overK; const auto mix = [ok](int a, int b) { return (u8)(a + (b - a) * ok / 256); };
+  const Col way = ok >= 0 ? Col{ mix(WHITE.r, RED.r), mix(WHITE.g, RED.g), mix(WHITE.b, RED.b), 0 } : g.red ? ORANGE : WHITE, other = g.red ? WHITE : j.kind && !j.beside ? Col{ 205, 212, 220, 0 } : Col{ 178, 186, 197, 0 };
   for (int y = 0; y < kGH; y++)
     for (int x = 0; x < kGW; x++) {
       const int a = gBuf[0][y * kGW + x], b = gBuf[1][y * kGW + x], f = gBuf[2][y * kGW + x];
@@ -3079,22 +3097,23 @@ inline void arCorners(Canvas &c, const Inputs &in, const Plan &p, bool slim, boo
   if (in.thenTurn != T_NONE && !in.hideNext) {
     if (next) {
       const int w = songW(FSONGS, "다음");
-      songLine(c, 12, 54, w + 2, "다음", "", ARDIM, false, FSONGS, false);
+      const bool quick = in.thenM > 0 && in.thenM <= kQuickM && m >= 0 && m <= 500; const Col nc = quick ? ORANGE : grey(ARDIM);   // as in the usual mode
+      songLine(c, 12, 54, w + 2, "다음", "", nc, false, FSONGS, false);
       // v3.5, 상허니 (2026-12-28 11:38: "다음 화살표는 다음 글자 밑으로 내려서 배치 가운데 공간을 최대한 간섭하지 않게 해"): under the word, its distance beside
       // the word: the row ends at 75 instead of 97, and what hangs below it is only the arrow, clear of the lane lines
-      c.mask(cornerMask(in.thenTurn, false), 21, 67, ARDIM, 230);
-      arDist(c, 12 + w + 5, 54, in.thenM, FXXS, ARDIM, 0);
+      c.mask(cornerMask(in.thenTurn, false), 21, 67, nc, quick ? 255 : 230);
+      arDist(c, 12 + w + 5, 54, in.thenM, FXXS, nc, 0);
     }
   } else if (next && !in.hideNext && !in.hideRoad && in.road[0])   // v3.5, 상허니 (11:37: "다음 화살표 없앨때 나오는 도로명은 없애줘"): with "next" off the place stays empty
-    songLine(c, 12, 56, 88, in.road, "", ARDIM, songW(FSONGS, in.road) > 88, FSONGS, false);
+    songLine(c, 12, 56, 88, in.road, "", grey(ARDIM), songW(FSONGS, in.road) > 88, FSONGS, false);
   if (p.haveEta && !in.hideEta) {
     leftStr(a, p.leftMin);
     textRight(c, FS, 266, 24, a, WHITE);
     const int tw = textW(FS, a), lw = songW(FSONGS, "잔여");
-    if (!slim) songLine(c, 266 - tw - 5 - lw, 23, lw + 2, "잔여", "", ARDIM, false, FSONGS, false);
+    if (!slim) songLine(c, 266 - tw - 5 - lw, 23, lw + 2, "잔여", "", grey(ARDIM), false, FSONGS, false);
     if (in.routeLeftM > 0) {
       const int dw = arDist(c, 266, 44, in.routeLeftM, FXS, WHITE, 2), sw = songW(FSONGS, "남은");
-      songLine(c, 266 - dw - 5 - sw, 43, sw + 2, "남은", "", ARDIM, false, FSONGS, false);
+      songLine(c, 266 - dw - 5 - sw, 43, sw + 2, "남은", "", grey(ARDIM), false, FSONGS, false);
     }
   }
 }
@@ -3247,13 +3266,13 @@ inline void arScene(Canvas &c, const Inputs &in, const Plan &p) {
       const Font &fa = in.limitAvg >= 100 ? FS : FM;
       const int w = textW(fa, a), sw = in.limitKmh > 0 ? 36 : 0, lw = songW(FSONGS, "평균"), x = 144 - (sw + w + 4 + lw) / 2;
       if (sw) arSign(c, in, x + 16, 21, 16);
-      songLine(c, x + sw + w + 4, 30, 40, "평균", "", ARDIM, false, FSONGS, false);
+      songLine(c, x + sw + w + 4, 30, 40, "평균", "", grey(ARDIM), false, FSONGS, false);
       text(c, fa, x + sw, 21 + fa.cap / 2, a, fast ? RED : WHITE);
       if (camM >= 0) {
         const int d0 = arCam(c, 0, 0, in.limitDist, FS, WHITE, true);
         const Font &fd = d0 > 56 ? FSN : FS;   // clear of the posts
         const int d = arCam(c, 0, 0, in.limitDist, fd, WHITE, true);
-        songLine(c, 238 - songW(FSONGS, "구간 끝까지") / 2, 66, 70, "구간 끝까지", "", ARDIM, false, FSONGS, false);
+        songLine(c, 238 - songW(FSONGS, "구간 끝까지") / 2, 66, 70, "구간 끝까지", "", grey(ARDIM), false, FSONGS, false);
         arCam(c, 238 - d / 2, 90, in.limitDist, fd, WHITE);
       }
       return;
@@ -3381,8 +3400,12 @@ inline void arScene(Canvas &c, const Inputs &in, const Plan &p) {
   const Q upGap = arRoot(7.0_q, eZ < Q(5) ? 5.0_q : eZ) * 0.8_q + (Q(100) - arRoot(7.0_q, eZ < Q(5) ? 5.0_q : eZ) * 0.8_q) * (256 - eA) / 256;   // the way up out of an underpass lies over the road's lines from its foot on
   const auto bridgeGap = [&](Q w) { if (w < arGapA) arGapA = w; if (w < arGapOut) arGapOut = w; };
   if (far || ang == 0) {
-    const bool stop = !far && p.turn != T_STRAIGHT && p.turn != T_NONE;
-    const Q z = stop ? arTurnZ(in.arM >= 0 ? in.arM : m, in.arReal) : kArEnd;
+    // 상허니 (2027-01-01 15:21 "종료까지 거리가 많이 남았는데 종료 지점이 표시되어서 겹쳐"): with the lanes known the sign stood at the way's end from any distance (7.4 km).
+    // The arrival's from 300 m on, coming in over 60 m, as the mini map's flag; a U-turn's and a roundabout's from 1 km on, as without lanes
+    const int stopM = p.turn == T_ARRIVE ? kArBendM : kArMarkM;
+    const bool stop = !far && p.turn != T_STRAIGHT && p.turn != T_NONE && m >= 0 && m < stopM;
+    const int comes = p.turn != T_ARRIVE || m <= kArBendM - 60 ? 256 : arSm((kArBendM - m) * 256 / 60);
+    const Q z0 = stop ? arTurnZ(in.arM >= 0 ? in.arM : m, in.arReal) : kArEnd, z = z0 + (kArEnd - z0) * (256 - comes) / 256;
     // v4.7: past the sign's place it goes out and the way grows on from there, over 30 m
     const int over_ = stop && p.turn != T_ARRIVE && in.arPast > 0 ? arSm(in.arPast >= 30 ? 256 : in.arPast * 256 / 30) : 0;
     const ArRibbon r = { 0, 0, 1, z + (kArEnd - z) * (over_ * over_ / 256) / 256, 10000, 0, 1, 0 };
@@ -3411,9 +3434,9 @@ inline void arScene(Canvas &c, const Inputs &in, const Plan &p) {
       const int k = turnMask(p.turn, false);
       const ArPt at = arPr(0, z);
       const int y = (int)at.y - 26, sx = at.x < Q(96) ? 96 : at.x > Q(180) ? 180 : (int)at.x;
-      c.mask(glowOf(k), sx, y < 56 ? 56 : y, WHITE, 60 * (256 - over_) / 256);
-      c.mask(k, sx, y < 56 ? 56 : y, WHITE, 255 * (256 - over_) / 256);
-      destMark(c, in, sx, y < 56 ? 56 : y, pipart::kMask[k].w / 2 + 5, 10);
+      c.mask(glowOf(k), sx, y < 56 ? 56 : y, WHITE, 60 * (256 - over_) / 256 * comes / 256);
+      c.mask(k, sx, y < 56 ? 56 : y, WHITE, 255 * (256 - over_) / 256 * comes / 256);
+      if (comes > 128) destMark(c, in, sx, y < 56 ? 56 : y, pipart::kMask[k].w / 2 + 5, 10);
     }
     return;
   }
@@ -3552,7 +3575,7 @@ inline void arScene(Canvas &c, const Inputs &in, const Plan &p) {
 inline bool arLineHas(const Inputs &in, bool road) { return in.credit || (road && (in.road[0] || in.dong[0])) || (in.song[0] && !in.hideSong); }
 // 상허니 (2026-12-30 18:31 "도로명 노래제목이 하단에 흐르도록 선택할 수 있게 해줘. 번갈아 나오게"): the row of the screen without a route, now for the
 // directions too (drawAr). y0: from there on the picture goes out softly for it
-inline void arLine(Canvas &c, const Inputs &in, bool road, int y0) {
+inline void arLine(Canvas &c, const Inputs &in, bool road, int y0, bool date = false) {
   // v4.6 (the owner, 2026-12-26 19:13: "정차 안심주행의 노래제목은 도로명, 동네명과 번갈아가면서 나오게 해줘"): one row, the title for 6 s and
   // "road · neighbourhood" for 4, a line too long for the row as long as it takes to run through once. A new song comes at once
   alignas(8) static u32 t0, was;
@@ -3570,6 +3593,15 @@ inline void arLine(Canvas &c, const Inputs &in, bool road, int y0) {
   }
   if (in.credit) { place = kCredit; g_creditSeen = true; }
   const char *song = in.song[0] && !in.hideSong && !in.credit ? in.song : 0;
+  // 상허니 (2027-01-02 19:05 "안심주행 미니맵에 도로명과 노래제목이 번갈아 나오는데 날짜와 시간도 추가로 번갈아 나오게 해줘"): the third: "01.02 토 19:05", 4 s
+  char when[24]; const bool day = date && !in.hideDate && !in.credit && in.dateMo > 0 && in.dateD > 0;
+  if (day) {
+    static const char *const kWd[7] = { "일", "월", "화", "수", "목", "금", "토" };
+    u32 k = 0; const auto two = [&](int v) { when[k++] = (char)('0' + v / 10 % 10); when[k++] = (char)('0' + v % 10); };
+    two(in.dateMo); when[k++] = '.'; two(in.dateD); when[k++] = ' ';
+    if (in.weekday >= 0 && in.weekday < 7) { for (const char *g = kWd[in.weekday]; *g; g++) when[k++] = *g; when[k++] = ' '; }
+    two(in.clockH); when[k++] = ':'; two(in.clockM); when[k] = 0;
+  }
   u32 h = 0;
   for (const char *g = song ? song : ""; *g; g++) h = h * 131u + (u8)*g;
   if (h != was) { was = h; turn = 0; t0 = g_drawNow; }
@@ -3579,18 +3611,19 @@ inline void arLine(Canvas &c, const Inputs &in, bool road, int y0) {
     const u32 run = w > room ? kScrollHoldMs + (u32)(w + kScrollGap) * 1000u / kScrollPxS : 0;
     return run > least ? run : least;
   };
-  if (song && place) {
-    const u32 d = turn ? takes(place, songW(f, place), 4000) : takes(song, note + songW(f, song), 6000);
-    if (g_drawNow - t0 >= d) { turn = !turn; t0 = g_drawNow; }
-  } else turn = song ? 0 : 1;
-  const char *say = turn ? place : song;
+  const char *const it[3] = { song, place, day ? when : 0 }; const int many = (song != 0) + (place != 0) + day;
+  if (many > 1 && it[turn]) {
+    const u32 d = turn ? takes(it[turn], songW(f, it[turn]), 4000) : takes(song, note + songW(f, song), 6000);
+    if (g_drawNow - t0 >= d) { do turn = (turn + 1) % 3; while (!it[turn]); t0 = g_drawNow; }
+  } else if (many) for (int i = 0; i < 3 && !it[turn]; i++) { turn = (turn + 1) % 3; t0 = g_drawNow; }
+  const char *say = it[turn];
   if (say) {
     const int y1 = y0 + 10, row = W * 4;
     for (int y = y0; y < H; y++)
       for (int x = 0; x < row; x++) { u8 &v = c.px[y * row + x]; v = y >= y1 ? 0 : (u8)(v * (y1 - y) / (y1 - y0 + 1)); }
     const u32 now = g_drawNow;
-    if (song && place) g_drawNow = now - t0;       // a long line begins at its beginning each time
-    songLine(c, 40, 137, room, say, "", turn ? ARDIM : WHITE, (turn ? 0 : note) + songW(f, say) <= room, f, !turn);
+    if (many > 1) g_drawNow = now - t0;       // a long line begins at its beginning each time
+    songLine(c, 40, 137, room, say, "", turn == 1 ? grey(ARDIM) : WHITE, (turn ? 0 : note) + songW(f, say) <= room, f, !turn);
     g_drawNow = now;
   }
 }
@@ -3663,11 +3696,27 @@ inline void mapDot(Canvas &c, ArPt p, Q r, Col col) {
 inline void mapWay(Canvas &c, const MapEye &e, const minimap::View &v, int a, int b, Q w, Col col, bool round) {   // the piece of the way from a to b
   alignas(8) static int mem[(streets::kPts + 2) * 2]; ArPt *const q = (ArPt *)mem; int n = 0;   // (an ArPt array would want a guard, which the unit's libc lacks)
   if (a < 0) a = 0; if (b > v.s[v.n - 1]) b = v.s[v.n - 1]; if (b - a < 5) return;
-  q[n++] = e.at(v.at(a));
-  for (int i = 0; i < v.n; i++) if (v.s[i] > a + 15 && v.s[i] < b - 15) { const ArPt z = e.at(v.p[i]); if (arRoot(z.x - q[n - 1].x, z.y - q[n - 1].y) > 1.2_q) q[n++] = z; }
+  Q off = 0.0_q; q[n++] = e.at(v.at(a));
+  for (int i = 0; i < v.n; i++) if (v.s[i] > a + 15 && v.s[i] < b - 15) { const ArPt z = e.at(v.p[i]); if (arRoot(z.x - q[n - 1].x, z.y - q[n - 1].y) > 1.2_q) {
+    if (n > 1) {                                                         // the point before lies all but on the line from the one before it: one piece, no seam between two
+      const Q dx = z.x - q[n - 2].x, dy = z.y - q[n - 2].y, l = arRoot(dx, dy), ex = q[n - 1].x - q[n - 2].x, ey = q[n - 1].y - q[n - 2].y; Q o = l < 0.5_q ? 9.0_q : ex * (dy / l) - ey * (dx / l); if (o < 0) o = 0.0_q - o;
+      off = off + o; if (o < 0.3_q && off < 0.7_q) { q[n - 1] = z; continue; } off = 0.0_q;
+    }
+    q[n++] = z;
+  } }
   q[n++] = e.at(v.at(b));
-  for (int i = 0; i + 1 < n; i++) jLine(c, q + i, 2, w, col, 255);       // each piece for itself: as broad all along, also at a sharp corner
-  if (round) for (int i = 0; i < n; i++) mapDot(c, q[i], w / 2, col);
+  for (int i = 0; i + 1 < n; i++) {                                     // each piece for itself: as broad all along, also at a sharp corner; a little over its ends, no seam
+    const Q dx = q[i + 1].x - q[i].x, dy = q[i + 1].y - q[i].y, l = arRoot(dx, dy); if (l < 0.3_q) continue; const Q g = round ? 0.7_q : 0.0_q, ex = dx / l * g, ey = dy / l * g;
+    const ArPt z[2] = { { q[i].x - (i ? ex : 0.0_q), q[i].y - (i ? ey : 0.0_q) }, { q[i + 1].x + (i + 2 < n ? ex : 0.0_q), q[i + 1].y + (i + 2 < n ? ey : 0.0_q) } }; jLine(c, z, 2, w, col, 255);
+  }
+  // 상허니 (2027-01-02 13:27 "미니맵 안내 품질 높여"): a disc only at the ends and where the way bends by 8 degrees or more; one at each point made the edges wavy
+  if (round) for (int i = 0; i < n; i++) {
+    if (i && i + 1 < n) {
+      const long long ax = q[i].x.v - q[i - 1].x.v >> 4, ay = q[i].y.v - q[i - 1].y.v >> 4, bx = q[i + 1].x.v - q[i].x.v >> 4, by = q[i + 1].y.v - q[i].y.v >> 4, x = ax * by - ay * bx, d = ax * bx + ay * by;
+      if (d > 0 && (x < 0 ? -x : x) * 7 < d) continue;
+    }
+    mapDot(c, q[i], w / 2, col);
+  }
 }
 // x0..y1: the room; everything else on the picture comes after it. true: there is a way on it
 inline void mapCam(Canvas &c, ArPt z) {                               // a camera: a white disc with a red ring, as the limit's sign
@@ -3679,7 +3728,8 @@ inline void mapCam(Canvas &c, ArPt z) {                               // a camer
 }
 inline bool mapScene(Canvas &c, const minimap::Scene &m, int cx, int cy, int yEnd, int camM = -1) {
   const minimap::View &v = *m.v; MapEye e; e.cx = cx; e.cy = cy; e.zoom = m.zoom; e.o = m.car; e.sn = minimap::Mini::sin12(m.head); e.cs = minimap::Mini::sin12(m.head + 1440);
-  const bool turn = m.line && v.spot >= 0 && v.spot > m.s - 40;
+  const bool turn = m.line && v.spot >= 0 && ((v.out > v.spot ? v.out : v.spot) > m.s - 40 || v.then > m.s); const int px1 = 4096 * 10 / (m.zoom > 0 ? m.zoom : 1); const int out1 = v.out > v.spot ? v.out : v.spot; const bool two2 = v.then >= 0 && v.then - m.s < 92 * px1;   // the second turn in the room there is: the way through both
+  const int past = two2 ? v.then : out1;
   const ArPt f = !m.line || m.kind == minimap::AHEAD ? e.at({ m.car.x + e.sn * (m.line ? 500 : 0) / 4096, m.car.y + e.cs * (m.line ? 500 : 0) / 4096 }) : e.at(v.at(turn ? v.spot : v.end));
   {  // the streets
     alignas(8) static int mem[512]; ArPt *const q = (ArPt *)mem;
@@ -3687,7 +3737,13 @@ inline bool mapScene(Canvas &c, const minimap::Scene &m, int cx, int cy, int yEn
       const int a = v.rs[i], n = v.rs[i + 1] - a; int k = 0; bool in = false; Q x0 = Q(999), x1 = Q(-999), y0 = Q(999), y1 = Q(-999);
       for (int j = 0; j < n && k < 256; j++) { const ArPt z = e.at(v.rp[a + j]); if (z.x < x0) x0 = z.x; if (z.x > x1) x1 = z.x; if (z.y < y0) y0 = z.y; if (z.y > y1) y1 = z.y; if (j && j + 1 < n && arRoot(z.x - q[k - 1].x, z.y - q[k - 1].y) < 1.5_q) continue; q[k++] = z; }
       in = x1 > Q(-4) && x0 < Q(W + 4) && y1 > Q(-4) && y0 < Q(yEnd + 4) && x1 > f.x - 108 && x0 < f.x + 108 && y1 > f.y - 108 && y0 < f.y + 108;
-      if (in && k > 1) mapLine(c, q, k, m.zoom < 1200 ? 3.2_q : 4.2_q, MGREY);
+      if (!in || k < 2) continue;
+      mapLine(c, q, k, m.zoom < 1200 ? 3.2_q : 4.2_q, MGREY);
+      if (v.rw[i]) for (int j = a; j + 1 < a + n; j++) {                  // 상허니 (2027-01-02 19:05): up to its other carriageway: one broad road
+        const minimap::P &s0 = v.rq[j], &s1 = v.rq[j + 1]; if (s0.x == minimap::kAlone || s1.x == minimap::kAlone) continue;
+        { const minimap::P &p0 = v.rp[j], &p1 = v.rp[j + 1]; const int l = streets::len(p1.x - p0.x, p1.y - p0.y), g = streets::len(s1.x - s0.x, s1.y - s0.y), d = streets::len(s0.x - p0.x, s0.y - p0.y) - streets::len(s1.x - p1.x, s1.y - p1.y); if (g * 2 < l || g > l * 2 || d > 60 || d < -60) continue; }   // they part here
+        const ArPt z[4] = { e.at(v.rp[j]), e.at(v.rp[j + 1]), e.at(s1), e.at(s0) }; arFill(c, z, 4, MGREY, 255);
+      }
     }
     // out softly from the place that matters: by the square of the way to it, a table instead of a root a pixel
     alignas(8) static u8 t[128]; alignas(8) static bool made; if (!made) { made = true; for (int i = 0; i < 128; i++) { const int d = (int)Canvas::isqrt((u32)i * 100u + 50), k = 294 - d * 256 / 92; t[i] = (u8)(k > 215 ? 215 : k < 0 ? 0 : k); } }
@@ -3703,7 +3759,7 @@ inline bool mapScene(Canvas &c, const minimap::Scene &m, int cx, int cy, int yEn
   }
   if (m.line) {
     const int px10 = 4096 * 10 / (m.zoom > 0 ? m.zoom : 1);              // 0.1 m a px (10 px: x 10 / 10)
-    const int cut = turn && v.spot + 21 * px10 < v.end ? v.spot + 21 * px10 : v.end, from = m.s - 45 * px10;
+    const int cut = turn && past + 30 * px10 < v.end ? past + 30 * px10 : v.end, from = m.s - 45 * px10;
     const auto two = [&](int a, int b) { mapWay(c, e, v, a, b, 7.0_q, MBLACK, true); mapWay(c, e, v, a, b, 5.0_q, MRED, true); mapWay(c, e, v, a, b + 3 * px10, 1.7_q, MBLACK, false); };
     two(from, m.s); if (cut < v.end) two(cut, v.end);
     mapWay(c, e, v, m.s, cut, 11.5_q, MBLACK, true); mapWay(c, e, v, m.s, cut, 9.0_q, MCREAM, true);   // 상허니 (2026-12-31 17:22 "주행선은 좀더 굵게 주행 화살표도 좀 더 크게"): 7 px, the head 13, the car 12.4 before
@@ -3711,7 +3767,8 @@ inline bool mapScene(Canvas &c, const minimap::Scene &m, int cx, int cy, int yEn
       const ArPt a = e.at(v.at(cut - 3 * px10)), b = e.at(v.at(cut)); Q dx = b.x - a.x, dy = b.y - a.y, l = arRoot(dx, dy); if (l < 0.3_q) l = 0.3_q; dx = dx / l; dy = dy / l;
       const ArPt h[3] = { { b.x + dx * 11, b.y + dy * 11 }, { b.x - dx - dy * 8.5_q, b.y - dy + dx * 8.5_q }, { b.x - dx + dy * 8.5_q, b.y - dy - dx * 8.5_q } }; arFill(c, h, 3, MCREAM, 255);
     }
-    if (turn) { const ArPt z = e.at(v.at(v.spot)); mapDot(c, z, 8.0_q, MCREAM); mapDot(c, z, 5.4_q, MBLACK); mapDot(c, z, 4.6_q, MORANGE); }
+    if (turn && v.then >= 0) { const ArPt z = e.at(v.at(v.then)); mapDot(c, z, 6.0_q, MCREAM); mapDot(c, z, 3.8_q, MBLACK); mapDot(c, z, 3.0_q, MORANGE); }   // the next one, smaller
+    if (turn && v.out <= v.spot && v.spot > m.s - 40) { const ArPt z = e.at(v.at(v.spot)); mapDot(c, z, 8.0_q, MCREAM); mapDot(c, z, 5.4_q, MBLACK); mapDot(c, z, 4.6_q, MORANGE); }
   }
   if ((m.line && m.kind == minimap::END) || (!m.line && m.there && m.pin.x < (1 << 24))) {   // the destination's flag; v4.3: also without a way to it
       const ArPt z = e.at(m.line ? v.at(v.end) : m.pin); const int x = z.x.v >> 12, y = z.y.v >> 12;
@@ -3735,18 +3792,29 @@ inline void mapOut(Canvas &c, int x0, int y0, int x1, int y1) {       // a place
     for (int n = 0; n < 4; n++) z[n] = (u8)(z[n] * k >> 8);
   }
 }
-// where the destination's place lies under the words they go to the other side (xl), and stay there until it is well clear again
-inline bool mapUnder(const minimap::Scene &m, int cx, int cy, int x, int y) {
-  alignas(8) static bool left; if (m.kind != minimap::END && !(m.there && m.pin.x < (1 << 24))) return left = false;
+// 상허니 (2027-01-02 19:05 "목적지까지 거리표시가 우측 하단에 나오다 보니 미니맵의 우회전 경로가 글자에 가려져서 안보였어 ... 우측 상단으로 바꿔도 문제가 없는지 확인해줘"): the
+// metres at the top right; where the way or the destination lies there, at the first other place that is free, and they stay there until it is not. The
+// places: 0 top right, 1 bottom right, 2 bottom left, 3 top left (not beside a camera's sign)
+struct MapSpot { short x0, y0, x1, y1; };
+inline int mapRoom(const minimap::Scene &m, int cx, int cy, const MapSpot *b, int n) {
+  alignas(8) static int was; alignas(8) static u32 tWas; if (!tWas || g_drawNow - tWas > 2000 || was >= n) was = 0; tWas = g_drawNow ? g_drawNow : 1;
   MapEye e; e.cx = cx; e.cy = cy; e.zoom = m.zoom; e.o = m.car; e.sn = minimap::Mini::sin12(m.head); e.cs = minimap::Mini::sin12(m.head + 1440);
-  const ArPt z = e.at(m.line ? m.v->at(m.v->end) : m.pin); const int g = left ? 26 : 8; return left = z.x > Q(x - g) && z.y > Q(y - g);
+  int hit[4] = { 0, 0, 0, 0 }; const auto look = [&](ArPt z, int k, int by) { const int x = z.x.v >> 12, y = z.y.v >> 12; for (int i = 0; i < n; i++) if (x > b[i].x0 - k && x < b[i].x1 + k && y > b[i].y0 - k && y < b[i].y1 + k) hit[i] += by; };
+  const minimap::View &v = *m.v; const int px1 = 4096 * 10 / (m.zoom > 0 ? m.zoom : 1);
+  if (m.line) for (int s = m.s; s <= v.end + 9 * px1; s += 5 * px1) look(s <= v.end ? e.at(v.at(s)) : [&] { const ArPt a = e.at(v.at(v.end - 3 * px1)), z = e.at(v.at(v.end)); const ArPt q = { z.x + (z.x - a.x) * 3, z.y + (z.y - a.y) * 3 }; return q; }(), 6, 1);
+  if (m.line && m.kind == minimap::END) look(e.at(v.at(v.end)), 20, 4);
+  if (!m.line && m.there && m.pin.x < (1 << 24)) look(e.at(m.pin), 20, 4);
+  if (!hit[was] || (was && hit[was] < 2 && hit[0])) return was;
+  int o = was; for (int i = 0; i < n; i++) if (hit[i] < hit[o] || (hit[i] == hit[o] && i < o)) o = i;
+  return was = o;
 }
-inline void mapNumber(Canvas &c, int xr, int base, int m, const pipart::Font &f, bool home, int xl = -1) {   // the metres, up to xr (xl >= 0: from there); home: they are the destination's
+inline void mapNumber(Canvas &c, int xr, int base, int m, const pipart::Font &f, bool home, int xl = -1, bool top = false) {   // the metres, up to xr (xl >= 0: from there); home: they are the destination's; top: base is the upper edge
   char a[12]; const char *u = distStr(a, m); Run r[2] = { { a, &f, MCREAM, 2 }, { u, &FXS, MCREAM, 0 } }; const int w = runsW(r, 2), hw = home ? songW(pipart::kFont_songm, "\xeb\xaa\xa9\xec\xa0\x81\xec\xa7\x80") : 0;
+  if (top) base += f.cap + (home ? 20 : 1);
   if (xl >= 0) xr = xl + (w > hw ? w : hw);
   mapOut(c, xr - (w > hw ? w : hw) - 2, base - f.cap - (home ? 21 : 2), xr + 8, base + 3);
   runs(c, r, 2, xr - w, base);
-  if (home) songLine(c, xr - hw, base - f.cap - 6, hw + 4, "\xeb\xaa\xa9\xec\xa0\x81\xec\xa7\x80", "", LANE, false, pipart::kFont_songm, false);
+  if (home) songLine(c, xr - hw, base - f.cap - 6, hw + 4, "\xeb\xaa\xa9\xec\xa0\x81\xec\xa7\x80", "", grey(LANE), false, pipart::kFont_songm, false);
 }
 // in the usual and the AR mode, in their place while the turn or the destination is near: the map, the metres, the lanes
 inline void drawMap(Canvas &c, const Inputs &in, const Plan &p) {
@@ -3755,13 +3823,17 @@ inline void drawMap(Canvas &c, const Inputs &in, const Plan &p) {
   if (lanes) { mapOut(c, 0, 118, W, H); laneRow(c, in, p, 138, 129, false, 200); }
   if (in.limitOn) { mapOut(c, 0, 0, 14 + limitW(in) + 2, 60); limitBadge(c, in, 14, 5); }   // v4.3: near the destination a camera does not take the map away
   const bool home = in.map->there || in.map->kind == minimap::END;
-  // 상허니 (2026-12-31 17:57 "우측 가려지는 부분 때문에 M 표시가 잘려"): 266 and 141 before; the HUD's glass ends at seenTo()
-  const int base = lanes ? 112 : 137, xr = lanes ? 256 : 236; const bool left = mapUnder(*in.map, 144, lanes ? 98 : 124, xr - 70, base - 42);
-  mapNumber(c, xr, base, home ? in.map->left : p.remainM < 0 ? 0 : p.remainM, FM, home, left ? lanes ? 14 : 40 : -1);
+  // 상허니 (2026-12-31 17:57 "우측 가려지는 부분 때문에 M 표시가 잘려"): at the bottom 266 and 141 before; the HUD's glass ends at seenTo()
+  const int base = lanes ? 112 : 137, xr = lanes ? 256 : 236, h = home ? 42 : 24;
+  const MapSpot at[4] = { { 198, 4, 268, (short)(6 + h) }, { (short)(xr - 68), (short)(base - h), (short)(xr + 4), (short)(base + 3) }, { (short)(lanes ? 12 : 38), (short)(base - h), (short)(lanes ? 84 : 110), (short)(base + 3) }, { 12, 4, 82, (short)(6 + h) } };
+  const int k = mapRoom(*in.map, 144, lanes ? 98 : 124, at, in.limitOn ? 3 : 4);
+  // 상허니 (the drive to 샛별 of 2026-12-31 played again, 13:50:34): the turn is driven, its map stands for 25 m more, and the metres beside it were the next step's already: none then
+  if (!home && in.map->line && in.map->kind == minimap::TURN && in.map->v->spot >= 0 && p.remainM > (in.map->v->spot - in.map->s > 0 ? (in.map->v->spot - in.map->s) / 10 : 0) + 80) return;
+  mapNumber(c, k == 1 ? xr : 266, k == 0 || k == 3 ? 5 : base, home ? in.map->left : p.remainM < 0 ? 0 : p.remainM, FM, home, k == 2 ? lanes ? 14 : 40 : k == 3 ? 14 : -1, k == 0 || k == 3);
 }
 // the mini map mode: the map all the way; the turn's sign and its metres at the left, the lanes or the street and the song in the row at the bottom
 inline void drawMapMode(Canvas &c, const Inputs &in, const Plan &p, bool guide) {
-  const bool lanes = guide && p.lanes > 0 && !in.hideLanes && !in.lanesBelow, words = !lanes && arLineHas(in, !in.hideRoad), row = lanes || words;
+  const bool lanes = guide && p.lanes > 0 && !in.hideLanes && !in.lanesBelow, date = !guide && !in.hideDate && in.dateMo > 0, words = !lanes && (date || arLineHas(in, !in.hideRoad)), row = lanes || words;
   const bool line = in.map && in.map->line, wide = !guide; const int bot = row ? 112 : 147;
   if (in.map) mapScene(c, *in.map, wide ? 144 : 176, line ? (row ? 98 : 124) : bot / 2 + 4 + ((row ? 98 : 124) - bot / 2 - 4) * in.map->low / 256, bot, in.camM);
   if (guide) mapOut(c, 0, 0, 82, H);
@@ -3784,8 +3856,13 @@ inline void drawMapMode(Canvas &c, const Inputs &in, const Plan &p, bool guide) 
     }
   }
   if (!guide && !in.hideGear) gearBox(c, in, 14, cam ? 70 : 10);
-  if (guide && in.map && in.map->kind == minimap::END) mapNumber(c, row ? 256 : 236, row ? bot - 4 : 137, p.turn == T_ARRIVE && p.remainM >= 0 ? p.remainM : in.map->left, FS, true, mapUnder(*in.map, 176, row ? 98 : 124, row ? 202 : 182, bot - 38) ? 90 : -1);
-  if (row) { mapOut(c, 0, 118, W, H); if (lanes) laneRow(c, in, p, 138, 129, false, 200); else arLine(c, in, !in.hideRoad, 112); }
+  if (guide && in.map && in.map->kind == minimap::END) {               // at the top right too; under the turn's small sign where a camera has the turn's place
+    const int y = cam && p.turn != T_NONE ? 56 : 4, b = row ? bot - 4 : 137, r = row ? 256 : 236;
+    const MapSpot at[3] = { { 204, (short)y, 268, (short)(y + 40) }, { (short)(r - 62), (short)(b - 38), (short)(r + 4), (short)(b + 3) }, { 88, (short)(b - 38), 152, (short)(b + 3) } };
+    const int k = mapRoom(*in.map, 176, row ? 98 : 124, at, 3);
+    mapNumber(c, k ? r : 266, k ? b : y + 1, p.turn == T_ARRIVE && p.remainM >= 0 ? p.remainM : in.map->left, FS, true, k == 2 ? 90 : -1, !k);
+  }
+  if (row) { mapOut(c, 0, 118, W, H); if (lanes) laneRow(c, in, p, 138, 129, false, 200); else arLine(c, in, !in.hideRoad, 112, date); }
 }
 
 // ---- one picture ----------------------------------------------------------------------------------------------------------------

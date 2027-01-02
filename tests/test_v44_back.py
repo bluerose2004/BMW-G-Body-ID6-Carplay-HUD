@@ -48,7 +48,7 @@ class Back(ti.Base, unittest.TestCase):
         self.assertIn('ok an earlier version is back', self.back()); self.assertEqual(self.files(), old); self.assertEqual(len(self.backups('install')), 1)
     def test_nothing_before(self):
         self.put('one'); f = self.files(); self.assertIn('fail no version before this one', self.back()); self.assertEqual(self.files(), f)
-        self.put('one'); self.assertIn('fail no version before this one', self.back()); self.assertEqual(self.files(), f)
+        self.put('one'); f = self.files(); self.assertIn('fail no version before this one', self.back()); self.assertEqual(self.files(), f)
     def test_a_damaged_backup(self):
         self.put('old'); self.put('new'); f = self.files(); s = sorted(q.name for q in self.p['SETTINGS'].iterdir() if q.name != 'logs')
         (b,) = self.backups('install'); (b / 'plugin/librghook.so').write_bytes(b'short')

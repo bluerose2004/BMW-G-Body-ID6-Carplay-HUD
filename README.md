@@ -1,4 +1,4 @@
-# BMW G바디 ID6 카플레이 HUD (CPA_own v4.4)
+# BMW G바디 ID6 카플레이 HUD (CPA_own v4.5)
 
 **한국어** · [English](README.en.md)
 
@@ -9,6 +9,8 @@
 *도로 배경은 가상 그림입니다. 이 문서의 HUD 화면은 프로그램이 그린 예시이고, 지도와 지명은 지어낸 것입니다.*
 
 **[시뮬레이터에서 미리 보기](https://claude.ai/artifact/N3orWunukXBsxB4qgvRgpy)** · [주요 기능](#주요-기능) · [처음 설치하기](#처음-설치하기) · [이전 버전으로 되돌리기](#이전-버전으로-되돌리기) · [삭제하기](#삭제하기) · [자세한 설치 안내](docs/install/INSTALL.md) · [변경 내용](CHANGELOG.md) · [출처와 라이선스](NOTICE)
+
+> **v4.4를 쓰고 있다면 v4.5로 업데이트하세요.** v4.4는 시동을 걸고 30초 안에 꺼지면 기어 단수, 후진 보조 화면, 속도처럼 차 정보로 그리는 것들이 사라지고 다시 나오지 않았습니다. v4.5는 스스로 다시 켭니다.
 
 ## 주요 기능
 
@@ -71,20 +73,20 @@ F바디와 MINI는 지원하지 않습니다.
 
 ### 2. 설치 파일 받기
 
-[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 가장 최신 릴리즈의 zip을 받아 풉니다. `CPA_own_v4.4`처럼 버전이 붙은 폴더가 나옵니다. 아래의 폴더 이름은 받은 버전에 맞춰 읽으세요.
+[Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases)에서 가장 최신 릴리즈의 zip을 받아 풉니다. `CPA_own_v4.5`처럼 버전이 붙은 폴더가 나옵니다. 아래의 폴더 이름은 받은 버전에 맞춰 읽으세요.
 
 ### 3. 설치
 
 **Mac, Linux:** 케이블을 연결하고 푼 폴더에서 실행합니다.
 
 ```bash
-cd CPA_own_v4.4
+cd CPA_own_v4.5
 sh carplay-advanced.sh install --hud --dry-run    # 점검만 합니다. 아무것도 바꾸지 않습니다
 sh carplay-advanced.sh install --hud              # 점검에 문제가 없으면 설치
 sh carplay-advanced.sh restart                    # 헤드유닛 재시작
 ```
 
-**Windows, 휴대폰:** `CPA_own_v4.4` 폴더를 USB 맨 위에 넣어 차에 꽂고, SSH로 접속해서 설치합니다. 명령은 [설치 안내의 방법 2](docs/install/INSTALL.md#방법-2-usb와-ssh로-휴대폰-ssh-앱-또는-windows)를 순서대로 따라 하세요.
+**Windows, 휴대폰:** `CPA_own_v4.5` 폴더를 USB 맨 위에 넣어 차에 꽂고, SSH로 접속해서 설치합니다. 명령은 [설치 안내의 방법 2](docs/install/INSTALL.md#방법-2-usb와-ssh로-휴대폰-ssh-앱-또는-windows)를 순서대로 따라 하세요.
 
 점검에서 오류가 나오면 설치하지 말고, 나온 글을 Issues에 올려 주세요.
 
@@ -108,7 +110,7 @@ sh carplay-advanced.sh restart                    # 헤드유닛 재시작
 
 | 지금 쓰는 것 | 폴더 이름 |
 |---|---|
-| CPA_own, [PirouetteFlip 버전](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb) (HUD 전용 설치) | `CPA_own_v4.4` 그대로 |
+| CPA_own, [PirouetteFlip 버전](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb) (HUD 전용 설치) | `CPA_own_v4.5` 그대로 |
 | [NEXTHUD](https://github.com/G30-ID6/NEXTHUD) (아이폰용) | `nbtevo-carplay-advanced`로 변경 |
 | [NEXTHUD-AA](https://github.com/sunyruru/nexthud-aa) (안드로이드 오토용) | USB 업데이트로 적용되지 않음 |
 
@@ -150,7 +152,7 @@ v4.4부터 됩니다. 업데이트한 뒤 문제가 있으면 USB 없이 메뉴�
 **Mac, Linux:** 케이블을 연결하고, 설치할 때 쓴 폴더에서 실행합니다.
 
 ```bash
-cd CPA_own_v4.4
+cd CPA_own_v4.5
 sh carplay-advanced.sh uninstall
 sh carplay-advanced.sh restart
 ```

@@ -171,18 +171,18 @@ class Usb(unittest.TestCase):
             self.assertEqual(self.run_usb(r, 'update'), 'ok CPA_own_v1.10.09 installed: restarting the head unit')
             # v1.6.09: after a good install only its own copy stays; a failed one removes nothing
             dest = r / 'fs/sda1/opt/cpa-own'
-            self.assertEqual(sorted(os.listdir(dest)), ['CPA_own_v1.10.09', 'installed'])  # v3.3: the version's name for the fork's usb.sh
+            self.assertEqual(sorted(os.listdir(dest)), ['installed'])  # 상허니 (2027-01-02): its own copy goes too; v3.3: the version's name for the fork's usb.sh
             (dest / 'keep.txt').write_text('x')                                          # not a CPA_own_v folder: left
             f = r / 'mnt/umassT' / 'CPA_own_v1.11'
             (f / 'plugin').mkdir(parents=True)
             (f / 'VERSION.txt').write_text('x')
             (f / 'carplay-advanced.sh').write_text('echo "args $*"; exit 1\n')
             self.assertTrue(self.run_usb(r, 'update').startswith('fail CPA_own_v1.11 not installed'))
-            self.assertEqual(sorted(os.listdir(dest)), ['CPA_own_v1.10.09', 'CPA_own_v1.11', 'installed', 'keep.txt'])
+            self.assertEqual(sorted(os.listdir(dest)), ['CPA_own_v1.11', 'installed', 'keep.txt'])
             (f / 'carplay-advanced.sh').write_text('echo "args $*"; echo SUCCESS: install completed\n')
             self.assertEqual(self.run_usb(r, 'update'), 'ok CPA_own_v1.11 installed: restarting the head unit')
-            self.assertEqual(sorted(os.listdir(dest)), ['CPA_own_v1.11', 'installed', 'keep.txt'])
-            self.assertIn('update: 1 earlier copies removed', (r / 'dev/shmem/carplaymenu-usb.log').read_text())
+            self.assertEqual(sorted(os.listdir(dest)), ['installed', 'keep.txt'])
+            self.assertIn('update: 1 copies removed', (r / 'dev/shmem/carplaymenu-usb.log').read_text())
 
     def test_v19_named_by_the_start(self):
         """v1.9 (the owner: a log still being written got a new name at each copy): named by its start ("the car's clock" line), the
@@ -239,7 +239,8 @@ class Usb(unittest.TestCase):
             self.assertTrue(os.path.exists(r / 'mnt/umassT' / ('cpa_%s_menu.log' % t4)))
             # copied again: nothing new but usb.sh's own log (it grew)
             res = self.run_usb(r, 'copy')
-            self.assertTrue(res.startswith('ok 1 files') and res.endswith('7 already there'), res)
+            self.assertTrue(res.startswith('ok 1 files') and res.endswith('3 already there'), res)   # 상허니 (2027-01-02): the 4 of earlier starts are on the stick and went
+            self.assertEqual(sorted(q.name for q in k.iterdir()), ['carplaymenu-usb.log', 'carplaymenu.log'])
             self.assertIn('usb.sh (test): run copy', (k / 'carplaymenu-usb.log').read_text())
             # the installer's output is added to the kept update log
             f = r / 'mnt/umassT/CPA_own_v1.5.02'
@@ -249,6 +250,21 @@ class Usb(unittest.TestCase):
             (r / 'var/opt/hmi/data/rw/Plugins/CarPlayMenu/hud_only').write_text('1')
             self.assertTrue(self.run_usb(r, 'update').startswith('ok CPA_own_v1.5.02 installed'))
             self.assertIn('installer-said-this', (k / 'carplaymenu-update.log').read_text())
+
+    def test_logs_go_only_when_on_the_stick(self):
+        # 상허니 (2027-01-02 14:09 "불필요한 파일, 로그 지워줘")
+        with tempfile.TemporaryDirectory() as d:
+            r = Path(d); self.tree(r); k = r / 'var/opt/hmi/data/rw/carplaymenu/logs'; k.mkdir(parents=True)
+            old = ['carplaymenu.log.1', 'carplaymenu.log.old', 'cpa-pip.log.2', 'cpa-stall.log.1']; stay = ['carplaymenu.log', 'cpa-pip.log', 'cpa-stall.log', 'mine.txt']
+            for i, n in enumerate(old + stay): (k / n).write_text(n + 'x' * i)
+            (r / 'var/iap/rghook.log.1').write_text('one'); (r / 'var/iap/rghook.log').write_text('now')
+            stick = r / 'mnt/umassT'; gone = r / 'mnt/away'; stick.rename(gone)                # no stick: nothing goes
+            self.assertTrue(self.run_usb(r, 'copy').startswith('fail')); self.assertTrue(all((k / n).exists() for n in old + stay))
+            gone.rename(stick); self.assertTrue(self.run_usb(r, 'copy').startswith('ok'))
+            self.assertFalse([n for n in old if (k / n).exists()]); self.assertTrue(all((k / n).exists() for n in stay))
+            self.assertFalse((r / 'var/iap/rghook.log.1').exists()); self.assertTrue((r / 'var/iap/rghook.log').exists())
+            text = [(stick / f).read_text() for f in os.listdir(stick) if (stick / f).is_file()]
+            for i, n in enumerate(old): self.assertIn(n + 'x' * i, text)
 
     def test_v32_pip_logs_copied(self):
         # v3.2: the PiP's kept logs go to the stick; the RAM one and this boot's kept one are the same log: one copy; a longer one replaces it

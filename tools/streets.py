@@ -5,7 +5,7 @@ derived from it and is under the same licence. Input: an .osm.pbf with the ways 
 usage: streets.py roads.osm.pbf roadkind.bin.  Needs osmium, numpy, shapely.
 Behind the road kinds' last square, at the next multiple of 4: 'STR1', n, then n+1 pairs (square, where it begins in the file), then the squares.
 A square is 1/64 degree, its number is row << 16 | column. A link runs from one junction to the next and stands in the square of each of its two ends, each
-time beginning at the end that lies there: u32: x 11 bits, y 11 bits (1/131072 degree from the square's corner), class 0..4 3 bits, one way 2 bits (1: as it is
+time beginning at the end that lies there: u32: x 11 bits, y 11 bits (1/131072 degree from the square's corner), class 0..4, 5 a roundabout's ring, 3 bits, one way 2 bits (1: as it is
 written, 2: against it), 5 bits how many steps follow, each i8 dx, i8 dy. Pieces of a street that only follow one another are one link."""
 import osmium, collections, struct, sys, math, numpy as np, shapely
 RANK=dict(motorway=0,motorway_link=1,trunk=0,trunk_link=1,primary=0,primary_link=1,secondary=1,secondary_link=1,tertiary=1,tertiary_link=2,unclassified=2,residential=2,living_street=3,service=4,road=3)
@@ -14,7 +14,9 @@ def ways(f):
     for o in osmium.FileProcessor(f).with_locations():
         if o.is_way() and o.tags.get('highway') in RANK:
             p=[(n.location.lon_without_check(),n.location.lat_without_check(),n.ref) for n in o.nodes if n.location.valid()]
-            if len(p)>1 and o.tags.get('service') not in ('parking_aisle','drive-through','emergency_access'): yield RANK[o.tags['highway']],o.tags.get('oneway'),p,0
+            if len(p)>1 and o.tags.get('service') not in ('parking_aisle','drive-through','emergency_access'):
+                ring=o.tags.get('junction') in ('roundabout','circular')                # 상허니 (2027-01-02): class 5, always one way (half of them do not say so)
+                yield (5 if ring else RANK[o.tags['highway']]),('-1' if o.tags.get('oneway')=='-1' else 'yes') if ring else o.tags.get('oneway'),p,0
 def thin(p, tol):                                                        # Douglas and Peucker, on (u, v) with v in the same length
     if len(p) < 3: return p
     k = math.cos(math.radians(p[0][1] / U)); g = shapely.LineString([(u * k, v) for u, v in p]).simplify(tol / 0.8465); q = shapely.get_coordinates(g)
@@ -52,8 +54,8 @@ def main(src, out, tol=3.0):
         L[e[0]] = [a[0], wa, ga + gb[1:]]; del L[e[1]]; at[v] = []; far = at[gb[-1]]; far[far.index(e[1])] = e[0]
     T = collections.defaultdict(list); links = steps = 0
     for r, w, g in L.values():
-        q = [thin(g, tol)[0]]
-        for a in thin(g, tol)[1:]:
+        q = [g[0]]
+        for a in thin(g, 1.0 if r == 5 else tol)[1:]:
             b = q[-1]; m = max(1, math.ceil(max(abs(a[0] - b[0]), abs(a[1] - b[1])) / 127))
             for j in range(1, m + 1):
                 c = (b[0] + (a[0] - b[0]) * j // m, b[1] + (a[1] - b[1]) * j // m)

@@ -82,11 +82,19 @@ if [ -n "$BOOT" ] && { [ -z "$CPM_DIR" ] || [ -n "$CPM_PIP" ]; } && [ ! -f $D/sa
     t=$(cat $D/pip_try 2>/dev/null)
     case "$t" in [1-9]) ;; *) t=1 ;; esac
     log "PiP: the last start ended within 60 s of it ($t in a row)"
-    if [ $t -ge 3 ]; then
+    # 상허니 (2027-01-02 13:13 "설계를 잘못하였거나"): three short starts in a row (the car moved about) are no fault of the picture's, and it stayed off
+    # until somebody restarted the head unit. Now it begins a minute late then (4), which a short start never reaches; one that dies there too
+    # leaves it out for two starts (pip_off counts them), and then it is tried again in the same way
+    if [ $t -ge 4 ]; then
       rm -f $D/pip_try
-      echo 1 > $D/pip_off
-      log "PiP: $t in a row: off until Restart head unit in the menu (pip_off)"
+      echo 0 > $D/pip_off
+      log "PiP: it ended within 60 s a minute after the start too: off for this start and two more (pip_off)"
     fi
+  fi
+  if [ -f $D/pip_off ]; then
+    o=$(cat $D/pip_off 2>/dev/null)
+    case "$o" in [0-9]) ;; *) o=1 ;; esac
+    if [ $o -ge 3 ]; then rm -f $D/pip_off; t=3; else echo $((o + 1)) > $D/pip_off; fi
   fi
   h=$(cat $PPID_F 2>/dev/null)
   case "$h" in ''|*[!0-9]*) h= ;; esac
@@ -96,15 +104,23 @@ if [ -n "$BOOT" ] && { [ -z "$CPM_DIR" ] || [ -n "$CPM_PIP" ]; } && [ ! -f $D/sa
   if [ ! -f $D/kombi_pip ]; then
     :
   elif [ -f $D/pip_off ]; then
-    log "PiP: pip_off: not started"
+    log "PiP: pip_off: not started at this start"
   elif [ ! -f $PL/libcpprobe.so ]; then
     log "PiP: no libcpprobe.so"
   elif [ -n "$h" ] && kill -0 "$h" 2>/dev/null; then
     log "PiP already running (keeper pid $h)"
   else
-    echo $((t + 1)) > $D/pip_try
+    LATE=
+    if [ $t -ge 3 ]; then
+      LATE=${CPM_PIP_LATE:-60}
+      echo 3 > $D/pip_try
+      log "PiP: the last starts were short: it begins in $LATE s"
+    else
+      echo $((t + 1)) > $D/pip_try
+    fi
     (
       trap '' HUP
+      [ -n "$LATE" ] && { sleep $LATE; echo 4 > $D/pip_try; }
       n=0
       while [ $n -lt 5 ] && [ ! -f $D/pip_off ]; do
         CPA_PIP_RUN=1 LD_PRELOAD=$PL/libcpprobe.so /bin/cat < /dev/null > /dev/null 2>&1
@@ -118,7 +134,7 @@ if [ -n "$BOOT" ] && { [ -z "$CPM_DIR" ] || [ -n "$CPM_PIP" ]; } && [ ! -f $D/sa
     ) < /dev/null > /dev/null 2>&1 &
     echo $! > $PPID_F
     log "PiP started (keeper pid $!)"
-    PIP_ON=1
+    [ -z "$LATE" ] && PIP_ON=1       # late: the watcher below takes the menu's rows meanwhile (whoever removes the request has it)
   fi
 fi
 # v4.3 (the owner, 2026-12-26: a restart from the menu without CarPlay): the PiP process also takes the menu's "Restart head unit" and
@@ -137,6 +153,45 @@ if [ -n "$BOOT" ] && [ -z "$PIP_ON" ] && { [ -z "$CPM_DIR" ] || [ -n "$CPM_PIP" 
     done
   ) < /dev/null > /dev/null 2>&1 &
   log "the menu's restart and USB rows without CarPlay: watched here (pid $!)"
+fi
+# 상허니 (2027-01-02 14:09 "100mb가 줄었어. 불필요한 파일, 로그 지워줘"): an update from USB is first copied to $UP and installed from there. That copy stayed
+# (36 MB with the map) and nothing reads it again: it goes, 100 s into a boot, not while an update or an install runs. Folders with a package's name only.
+# And how much room there is, into the log at every start
+# 14:11 "업데이트할 때 이전버전 말고 불필요한거는 지워줘. 특히 예전에 분석을 위해 쌓았던 로그와 이제는 남기지 않지만 파일이 남아 있는 경우 정리해줘": what is in our
+# logs folder and no version writes any more (v6.2's cpa-conn.log ..: an install carries the whole folder on) goes at any boot; at the first boot after an
+# install (the settings folder is new: no room_done) the logs of earlier starts too, but for the newest of each: the drive and the update just before.
+# The version before (carplay-advanced-backups) is never touched here, nor the unit's own files
+UP=/fs/sda1/opt/cpa-own; OU=/fs/sda1/opt/carplay-advanced-upload; RL=/var/iap/rghook.log; US=100; UL=/dev/shmem/carplaymenu-usb.lock; IL=/var/opt/carplay-advanced.lock
+[ -n "$CPM_DIR" ] && { UP=$CPM_UP; OU=$CPM_UP/upload; RL=$CPM_UP/rghook.log; US=${CPM_UP_S:-0}; UL=$CPM_UP/usb.lock; IL=$CPM_UP/inst.lock; }   # tests only
+if [ -n "$BOOT" ] && [ -n "$UP" ]; then
+  (
+    trap '' HUP
+    sleep $US
+    if [ ! -f $UL ] && [ ! -d $IL ] && [ -s $PL/usb.sh ]; then
+      for o in $UP/CPA_own* $UP/G30-* $UP/nbtevo*; do
+        [ -d "$o" ] && rm -rf "$o" && log "room: the update's copy removed: ${o##*/}"
+      done
+      [ -d $OU ] && rm -rf $OU && log "room: an earlier upload from a computer removed"
+      x=0
+      for o in $K/carplaymenu*.log* $K/cpa-*.log*; do   # 상허니 (2027-01-02 15:03 "우리 프로그램에서 만든게 아닌것도 삭제되나?"): our names only, nothing else
+        [ -f "$o" ] || continue
+        case "${o##*/}" in
+          carplaymenu.log|carplaymenu-usb.log|carplaymenu-update.log|cpa-pip.log|cpa-stall.log|cpa-stall.log.1) continue ;;
+          carplaymenu.log.1|carplaymenu-usb.log.1|carplaymenu-update.log.1|cpa-pip.log.1) continue ;;
+          carplaymenu.log.[2-4]|carplaymenu-usb.log.[2-4]|carplaymenu-update.log.[2-4]|cpa-pip.log.[2-4]) [ -f $D/room_done ] && continue ;;
+          carplaymenu.log.old|carplaymenu-usb.log.old|carplaymenu-update.log.old|cpa-pip.log.old) [ -f $D/room_done ] && continue ;;
+        esac
+        rm -f "$o" && x=$((x + 1))
+      done
+      if [ ! -f $D/room_done ]; then
+        for o in $RL.2 $RL.3 $RL.4; do [ -f $o ] && rm -f $o && x=$((x + 1)); done
+        echo 1 > $D/room_done
+      fi
+      [ $x -gt 0 ] && log "room: $x old logs removed"
+    fi
+    set -- $(df -k -P $D 2>/dev/null)   # 7 words of heading, then: filesystem, blocks, used, available
+    [ -n "${11}" ] && log "room: ${11} KB free"
+  ) < /dev/null > /dev/null 2>&1 &
 fi
 if [ -f $D/safe_mode ]; then log "safe mode: no links"; exit 0; fi
 if [ -n "$OFF" ]; then log "features_off: no picture, no links: the factory CarPlay; an install from USB brings it all back"; exit 0; fi
@@ -223,8 +278,8 @@ if [ -z "$CPM_DIR" ] || [ -n "$CPM_VOICE" ]; then
     n=$(cat $D/voice/try 2>/dev/null)
     case "$n" in [0-9]) ;; *) n=0 ;; esac
     if [ $n -ge 3 ]; then
-      rm -f $D/kombi_voice $D/voice/try
-      log "voice: $n starts in a row did not get through 40 s with it: switched OFF, the factory's Connectivity is used"
+      echo 2 > $D/voice/try     # 상허니 (2027-01-02): the driver's switch stays as he set it: one start without it, then one more try
+      log "voice: $n starts in a row did not get through 40 s with it: left out at this start, the factory's Connectivity is used"
     else
       echo $((n + 1)) > $D/voice/try
       if ln -sP $D/voice/Connectivity $SYSC; then

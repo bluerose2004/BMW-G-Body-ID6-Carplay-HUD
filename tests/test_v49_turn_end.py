@@ -34,6 +34,14 @@ class TurnEnd(unittest.TestCase):
         G = DRIVE.replace('(int)e.over(1, 6000, now), (int)e.over(-1, 6000, now)', '(int)e.over(1, 6000, now, 500, true), (int)e.over(1, 6000, now, 500, false)')
         self.assertEqual(run(G % 'go(-3000,9,1,1); go(0,3,1,1);'), ['0', '0'])
         self.assertEqual(run(G % 'go(-3000,9,1,1); go(0,14,1,1);'), ['1', '0'])
+    def test_a_roundabout(self):   # 상허니 (2027-01-02 14:42): 5 m/s: in to the right, round to the left, out to the right, straight on
+        G = DRIVE.replace('(int)e.over(1, 6000, now), (int)e.over(-1, 6000, now)', '(int)e.ringOver(true), (int)e.ringOver(false)')
+        ring = 'go(0,10,1,1); go(-900,8,1,1); go(1500,%d,1,1); go(-900,8,1,1); go(0,%d,1,1);'
+        self.assertEqual(run(G % 'go(0,10,1,1); go(-900,8,1,1); go(1500,30,1,1);'), ['0', '0'])   # in it, as long as it takes
+        self.assertEqual(run(G % (ring % (30, 3))), ['0', '0']); self.assertEqual(run(G % (ring % (30, 9))), ['1', '0'])      # out of it: 8 m straight
+        self.assertEqual(run(G % (ring % (10, 9))), ['1', '0'])
+        self.assertEqual(run(G % 'go(0,25,1,1);'), ['0', '0'])                                       # straight up to it
+        self.assertEqual(run(G % 'go(0,10,1,1); go(-900,14,1,1); go(0,9,1,1);'), ['0', '0']); self.assertEqual(run(G % 'go(0,10,1,1); go(-900,14,1,1); go(0,20,1,1);'), ['1', '0'])   # the first street
     def test_half_right_with_a_small_wheel(self):   # 18:24:55: never over by 45 degrees
         G = DRIVE.replace('(int)e.over(1, 6000, now), (int)e.over(-1, 6000, now)', '(int)e.over(1, 2500, now, 1000, true), (int)e.over(1, 6000, now, 1000, true)')
         self.assertEqual(run(G % 'go(-400,12,1,1);'), ['0', '0'])                       # in it
@@ -47,10 +55,14 @@ class TurnEnd(unittest.TestCase):
         self.assertEqual(run(G % 'go(-3000,20,1,1);'), ['1', '0'])                       # all round, the wheel as it was
         self.assertEqual(run(G % 'go(-3000,13,1,1); go(-1500,3,1,1);'), ['1', '0'])      # most of it, half back
         self.assertEqual(run(G % 'go(3000,20,1,1);'), ['0', '0'])                        # the other way
+    def test_the_other_way(self):   # 상허니 (2026-12-31 13:38:28): told right, driven left
+        G = DRIVE.replace('(int)e.over(1, 6000, now), (int)e.over(-1, 6000, now)', '(int)e.over(1, 6000, now, 900, true), (int)e.over(-1, 6000, now, 900, true)')
+        self.assertEqual(run(G % 'go(3000,20,1,1); go(0,3,1,1);'), ['0', '1'])
+        self.assertIn('g_turnEnd.over(-side, 6000, now', open(os.path.join(HERE, 'src/pipon.h')).read())
     def test_past_the_middle(self): self.assertEqual(run(DRIVE % 'go(-3000,20,1,1); go(600,2,1,1);'), ['1', '0'])
     def test_no_wheel(self): self.assertEqual(run(DRIVE % 'go(-3000,20,1,1); e.step(500, h, false, kNoSteer, true, now + 200);'), ['0', '0'])
     def test_standing_in_a_turn(self):
-        self.assertEqual(run('''piprules::Rules r; piprules::In i; memset(&i, 0, sizeof i); i.gear = 5; i.route = true; i.now = 1000; i.speed = 10; i.turn = 1; i.dist = 5; r.step(i);
+        self.assertEqual(run('''piprules::Rules r; piprules::In i; memset(&i, 0, sizeof i); i.gear = 5; i.route = true; i.now = 1000; i.speed = 10; i.turn = 1; i.dist = 5; r.step(i); i.now += 500; r.step(i);
           i.dist = 500; i.turn = 2; i.now += 200; printf("%d ", (int)r.step(i).held); i.speed = 0; bool h = true; for (int k = 0; k < 150; k++) { i.now += 200; h = r.step(i).held; } printf("%d ", (int)h);
           i.turnDone = true; i.now += 200; piprules::Out o = r.step(i); printf("%d %d", (int)o.held, (int)o.released);'''), ['1', '1', '0', '1'])
 if __name__ == '__main__': unittest.main()

@@ -251,9 +251,10 @@ struct Rules {
   u32 tScreen = 0, tRoute = 0, tRevOff = 0, tStill = 0, tNearOff = 0;
   bool rev = false, near = false, haveRoute = false;
   int lastTurn = -1, lastDist = -1, rTurn = 0, rDist = 0;
+  u32 tLast = 0;             // since when lastTurn is the step told
   u32 tWas = 0, stood = 0;   // v4.9: how long the car stood while a turn is held: waiting for people on the crossing is not the turn's end
   int relTurn = -1; u32 tRel = 0, mmRel = 0;   // v5.7: the last turn let go because it was driven
-  bool holding = false; int holdTurn = 0; u32 tHold = 0, mmHold = 0, mm = 0, tMm = 0, mmRev = 0;
+  bool holding = false; int holdTurn = 0, holdDist = 0; u32 tHold = 0, mmHold = 0, mm = 0, tMm = 0, mmRev = 0;
   int sigOn = 0; u32 tSigOn = 0, tSigOff = 0;
   unsigned songKey = 0; u32 tSong = 0;
 
@@ -299,16 +300,32 @@ struct Rules {
     // the route, through gaps, and the turn passed at 0 m
     if (in.route) {
       if (!holding && haveRoute && lastDist >= 0 && lastDist <= 50 && in.dist > lastDist + (in.turn != lastTurn ? 30 : 80) /* v4.7: also two of a kind, one after the other */ &&
-          lastTurn != 0 /* straight on needs no hold */ &&
+          lastTurn != 0 /* straight on needs no hold */ && now - tLast >= 400 /* 상허니 (the drive to 샛별 of 2026-12-31 played again, 13:45:08): the next step told for one picture with the metres of the one before, 6 m, then its own 433: a turn nobody has driven stood at 0 m for 27 s */ &&
           !(lastTurn == relTurn && now - tRel < 8000 && mm - mmRel < 40000) /* v5.7: told once more at 0 m just after it was driven (TMAP, 19:21:34) */) {
-        holding = true; holdTurn = lastTurn; tHold = now; mmHold = mm;
+        holding = true; holdTurn = lastTurn; holdDist = in.dist; tHold = now; mmHold = mm;
       }
-      if (holding && (in.turnDone || now - tHold - stood >= kTurnHoldMs || mm - mmHold >= (in.holdM > 60 ? (u32)in.holdM * 1000u : kTurnHoldMm))) { if (in.turnDone) { relTurn = holdTurn; tRel = now; mmRel = mm; } holding = false; o.released = true; o.releasedTurn = holdTurn; o.heldMs = now - tHold; o.heldM = (mm - mmHold) / 1000u; }
+      // 상허니 (2027-01-02 13:03 "회전 후 직진 복귀하는데 시간 오래 걸렸어"; the log: no speed from the car, every turn held for 12 s): without the car's speed the phone's
+      // own metres to the next step tell it: 30 m of them is the 10 m to the crossing and 20 m past it
+      if (in.dist > holdDist) holdDist = in.dist;
+      // 상허니 (2027-01-02 14:42): a roundabout is longer: 10 m to it, the ring as far as the way out lies, 10 m more
+      const int ring = holdTurn == 14 ? 50 : holdTurn == 16 ? 75 : holdTurn == 15 ? 100 : 0;
+      const bool byPhone = holding && in.speed < 0 && holdDist - in.dist >= (ring ? ring : 30);
+      // 상허니 (2027-01-02 14:20 "경로안내 품질 높여"): in his logs the next turn stood within 150 m 26 times, 43 m once and again, and the one driven was held up to 60 m:
+      // no longer than half the way to the next one (25 m at least); a slight one or a fork, which the wheel hardly shows, 40 m
+      u32 most = in.holdM > 60 ? (u32)in.holdM * 1000u : kTurnHoldMm;
+      if (holding) {
+        if ((holdTurn == 3 || holdTurn == 4 || holdTurn == 8 || holdTurn == 9 || (holdTurn >= 11 && holdTurn <= 12) || holdTurn == 17 || holdTurn == 18) && most == kTurnHoldMm) most = 40000;
+        if (ring && most == kTurnHoldMm) most = (u32)(ring + 30) * 1000u;   // the wheel says it sooner (pipon.h ringOver)
+        if (holdDist > 0 && holdDist < 120 && !ring) { const u32 half = holdDist < 50 ? 25000u : (u32)holdDist * 500u; if (half < most) most = half; }
+      }
+      if (holding && (in.turnDone || byPhone || now - tHold - stood >= (ring && in.speed >= 0 ? 25000u : kTurnHoldMs) || mm - mmHold >= most)) { if (in.turnDone) { relTurn = holdTurn; tRel = now; mmRel = mm; } holding = false; o.released = true; o.releasedTurn = holdTurn; o.heldMs = now - tHold; o.heldM = (mm - mmHold) / 1000u; }
       tRoute = now;
       haveRoute = true;
       rTurn = holding ? holdTurn : in.turn;
       rDist = holding ? 0 : in.dist;
-      if (!holding) { lastTurn = in.turn; lastDist = in.dist; }
+      // 상허니 (log of 2027-01-02 15:37:23): when a route begins TMAP says its first step 0.1 s before the metres to it, so 0 m and then 123 m looked like a turn
+      // passed: its arrow stood at 0 m for 23 s. 0 m counts as "at the turn" only after the last 60 m to it
+      if (!holding && !(in.dist == 0 && (lastDist < 0 || lastDist > 60))) { if (in.turn != lastTurn || lastDist < 0 || in.dist > lastDist + 80) tLast = now; lastTurn = in.turn; lastDist = in.dist; }
     } else if (haveRoute && (in.routeEnded || now - tRoute >= kGuideGapMs)) {
       haveRoute = false; holding = false; lastTurn = lastDist = -1;
     }

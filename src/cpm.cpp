@@ -256,6 +256,19 @@ bool debugLog() {
     on = flagGet("/var/opt/hmi/data/rw/carplaymenu/debug_log") || flagGet("/fs/sda1/opt/hmi/data/ID5/carplaymenu/debug_log");
   return on;
 }
+// 상허니 (2027-01-02): what a guard has switched off comes back by itself: "off" stands for so many starts, counted in the file (flagSet writes the 1)
+void flagSet(const char *path, bool on);
+bool offStands(const char *path, int starts) {
+  char c = '1';
+  int fd = open(path, 0);
+  if (fd < 0) return false;
+  if (read(fd, &c, 1) != 1 || c < '1' || c > '8') c = '1';
+  close(fd);
+  if (c - '0' > starts) { unlink(path); return false; }
+  fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+  if (fd >= 0) { c++; long w = write(fd, &c, 1); (void)w; close(fd); }
+  return true;
+}
 void dlogLine(const char *s) {  // logLine with debug_log only
   if (debugLog())
     logLine(s);
@@ -356,6 +369,7 @@ enum {
   OPT_ARMAPTURN,  // kombi_ar_map_turn
   OPT_PIPMAP,     // kombi_pip_map, 상허니 (2026-12-31 10:35 "안내모드에 미니맵 모드도 추가로"): the third of the directions' modes
   OPT_IDLEMAP,    // kombi_idle_map: the third of the modes without a route
+  OPT_WHITE,      // kombi_white_text, 상허니 (2027-01-01 15:16)
   OPT_N
 };
 Option g_options[OPT_N] = {
@@ -439,6 +453,7 @@ Option g_options[OPT_N] = {
   { "kombi_ar_map_turn", 2110, 2111, "AR directions: Mini map before a turn", false },
   { "kombi_pip_map", 2120, 2121, "PiP: directions on a mini map", false },
   { "kombi_idle_map", 2130, 2131, "PiP: without a route on a mini map", false },
+  { "kombi_white_text", 2230, 2231, "PiP: grey words in white", false },   // 상허니 (2027-01-01 15:16 "회색글씨를 흰색으로 바꾸는 설정")
 };
 bool g_media, g_padTilts;  // test switches media_gestures, touchpad_tilts
 
@@ -2386,6 +2401,7 @@ bool onRowARGULL(void *, const bmw::Parcel &) {
 bool onRowARMOVE(void *, const bmw::Parcel &) { return toggle(OPT_ARMOVE); }
 bool onRowARSIDE(void *, const bmw::Parcel &) { return toggle(OPT_ARSIDE); }
 bool onRowBELOW(void *, const bmw::Parcel &) { return toggle(OPT_BELOW); }
+bool onRowWHITE(void *, const bmw::Parcel &) { return toggle(OPT_WHITE); }
 bool onRowARLINE(void *, const bmw::Parcel &) { return toggle(OPT_ARLINE); }
 bool onRowTURN70(void *, const bmw::Parcel &) { return toggle(OPT_TURN70); }
 bool onRowMAPEND(void *, const bmw::Parcel &) { return toggle(OPT_MAPEND); }
@@ -2863,12 +2879,16 @@ CdsRunObj g_cdsRun;
 
 const char *const kCdsTry = "/var/opt/hmi/data/rw/carplaymenu/cds_try";
 const char *const kCdsOff = "/var/opt/hmi/data/rw/carplaymenu/cds_off";
+const char *const kCdsFail1 = "/var/opt/hmi/data/rw/carplaymenu/cds_fail1", *const kCdsFail2 = "/var/opt/hmi/data/rw/carplaymenu/cds_fail2", *const kCdsLate = "/var/opt/hmi/data/rw/carplaymenu/cds_late";   // starts in a row that ended early
 // the whole table out, so one table says which properties this car really has and what their values look like
 void cdsInventory(u32 now) {
   static bool armed = true;
   if (armed) {            // thirty seconds of callbacks without a fault: the guard comes down
     armed = false;
     unlink(kCdsTry);
+    unlink(kCdsFail1);
+    unlink(kCdsFail2);
+    unlink(kCdsLate);
     logLine("CarPlayMenu: CDS: survived its first 30 s; the safety guard is cleared");
   }
   char b[520];
@@ -2985,7 +3005,7 @@ void looperPrio() {
 // that is it, and it can be done after a few seconds instead. On our own once-a-second thread: if the call should hang, only that one
 // hangs. At most three times a start; a marker stands during the call, and with one left over (the HMI did not survive it) never again
 const char *const kWakeTry = "/var/opt/hmi/data/rw/carplaymenu/cds_wake_try";
-volatile u32 g_cdsLast, g_wokeAt;
+volatile u32 g_cdsLast, g_wokeAt, g_cdsRegMs;
 bool g_wakeRun, g_wakeBarred;
 void cdsWatch(u32 now) {
   static u32 forLast, times;
@@ -3228,6 +3248,7 @@ bool cdsChanged(void *obj, const void *val) {
 }
 
 void cdsRegister() {
+  { const u32 t = hud::nowMs(); g_cdsRegMs = t ? t : 1; }
   u32 ok = 0;
   for (u32 i = 0; i < kCdsN; i++) {
     if (i == kCdsTq || i == kCdsG || i == kCdsSt)
@@ -3243,24 +3264,22 @@ void cdsRegister() {
   snprintf(b, sizeof b, "CarPlayMenu: CDS: %u properties registered; the table follows every 3 minutes", ok);
   logLine(b);
 }
-// v3.4: a guard for what is new in here. A marker stands until it has run 20 s. Found at a start: that start does without it; found a
-// second time in a row: off until its row is ticked again (or an install). A restart within those 20 s so costs one start at most
-bool guardIn(const char *tryF, const char *onceF, const char *offF, const char *what) {
+// v3.4: a guard for what is new in here. A marker stands until it has run 20 s. 상허니 (2027-01-02): found at a start, that one begins a minute late, which
+// a short start never reaches; found again after that: off for this start and two more, then a minute late again. 0 = off, 1 = now, 2 = a minute late
+int guardIn(const char *tryF, const char *onceF, const char *offF, const char *what) {
   char b[160];
-  if (flagGet(offF)) {
-    snprintf(b, sizeof b, "CarPlayMenu: %s: off (two starts did not get past it)", what);
+  if (offStands(offF, 2)) {
+    snprintf(b, sizeof b, "CarPlayMenu: %s: off at this start", what);
     logLine(b);
-    return false;
+    return 0;
   }
-  if (flagGet(tryF)) {
-    unlink(tryF);
-    const bool twice = flagGet(onceF);
-    flagSet(twice ? offF : onceF, true);
-    snprintf(b, sizeof b, "CarPlayMenu: %s: the last start ended within its first 20 s: %s", what, twice ? "off from now on" : "left out this time");
-    logLine(b);
-    return false;
-  }
-  return true;
+  const bool once = flagGet(onceF);
+  if (!flagGet(tryF)) return once ? 2 : 1;
+  unlink(tryF);
+  flagSet(once ? offF : onceF, true);
+  snprintf(b, sizeof b, "CarPlayMenu: %s: the last start ended within its first 20 s: %s", what, once ? "off for this start and two more" : "a minute late this time");
+  logLine(b);
+  return once ? 0 : 2;
 }
 // The kick. NEXTHUD v1.5 (Copyright (c) 2026 nanaisu - NBT-AAD, PolyForm Noncommercial) found why the HMI stands still or restarts
 // by itself: one of the four bmw::Looper threads all plugins share misses its wake-up (a fault of the factory code), the others spin.
@@ -3271,13 +3290,16 @@ const char *const kKickOff = "/var/opt/hmi/data/rw/carplaymenu/kick_off";
 void *g_kickVtbl[5];
 CdsRunObj g_kick;
 volatile u32 g_kickRan;
-bool g_kickOn;
+int g_kickOn;   // guardIn()
 void kickRun(void *) { g_kickRan = g_kickRan + 1; }  // on a Looper: only counts
 void kickStep(u32 now) {
   static u32 t0, sentAt, ranWas, tStat, worst, late, again;
   static bool waits, cleared;
   if (!g_kickOn || !g_cdsPost || !g_cdsDone2)
     return;
+  static u32 tUp;
+  if (!tUp) tUp = now ? now : 1;
+  if (!t0 && g_kickOn == 2 && now - tUp < 60000) return;
   if (!t0) {
     t0 = tStat = now ? now : 1;
     flagSet(kKickTry, true);
@@ -3327,7 +3349,19 @@ int numIn(const char *s) {   // {"speedActual":15} -> 15, -1 = none
 }
 bool carStands() { const int v = numIn(g_cdsVal[2]); return v <= 0; }   // v5.1: 0, or never told
 void cdsAskAgain(u32 now);
+volatile bool g_cdsWait;   // cdsHow() == 2
+void cdsLate(u32 now) {
+  static u32 t0;
+  if (!g_cdsWait) return;
+  if (!t0) t0 = now ? now : 1;
+  if (now - t0 < 60000) return;
+  g_cdsWait = false;
+  logLine("CarPlayMenu: CDS: a minute after the start: the car is read from now on");
+  flagSet(kCdsTry, true);
+  g_cdsPost(g_app, &g_cdsRun, 0);
+}
 void everySec(u32 now) {
+  cdsLate(now);
   cdsWatch(now);
   cdsAskAgain(now);
   kickStep(now);
@@ -3341,10 +3375,13 @@ bool g_askBarred;
 volatile bool g_askRun;
 void cdsAskAgain(u32 now) {
   static u32 tAsk, times;
-  const u32 last = g_cdsLast;
-  if (!last || !g_cdsPost || !g_cdsRemove || g_askBarred || g_askRun || times >= 3 || (int)(now - last) < 45000 || (tAsk && now - tAsk < 120000)) return;
-  if (numIn(g_cdsVal[3]) < 300) return;   // the engine's speed as last told: a parked car's silence is no reason
-  bool on = false;
+  // 상허니 (2027-01-02): also where not one value ever came (from the asking on), slower from the fourth time on instead of never again, and after two
+  // minutes of silence whatever the engine did last: with the ignition on vehicle.time alone comes every 5 s
+  const bool never = !g_cdsLast && g_cdsRegMs;
+  const u32 last = never ? g_cdsRegMs : g_cdsLast;
+  if (!last || !g_cdsPost || !g_cdsRemove || g_askBarred || g_askRun || (int)(now - last) < 45000 || (tAsk && now - tAsk < (times < 3 ? 120000u : 600000u))) return;
+  if (!never && numIn(g_cdsVal[3]) < 300 && now - last < 120000) return;   // the engine's speed as last told
+  bool on = never;
   for (const char *q = g_cdsVal[kCdsN - 3]; *q && !on; q++) {
     const char *w = "\"terminalStatus\":10,";
     u32 k = 0;
@@ -3354,7 +3391,7 @@ void cdsAskAgain(u32 now) {
   if (!on) return;
   times++; tAsk = now;
   char b[120];
-  snprintf(b, sizeof b, "CarPlayMenu: CDS: nothing for %u s with the engine running: asked for anew (%u)", (now - last) / 1000, times);
+  snprintf(b, sizeof b, "CarPlayMenu: CDS: nothing for %u s: asked for anew (%u)", (now - last) / 1000, times);
   logLine(b);
   flagSet(kAskTry, true);
   g_askRun = true;
@@ -3430,25 +3467,45 @@ void *cdsSym(const char *name) {
 // looked up, so even a hard fault here leaves a menu that was already built.
 //
 // Second, it disarms itself. A marker file is written before the first subscription and removed only once the plugin has been
-// running with live callbacks for thirty seconds. If the plugin starts and finds the marker still there, the last start did not
-// survive: CDS switches itself off permanently (cds_off) and says so in the log. The driver does not have to do anything, does
+// running with live callbacks for thirty seconds. If the plugin starts and finds the marker still there three times in a row, those starts did not
+// survive: what then follows stands at cdsHow() below. The driver does not have to do anything, does
 // not need SSH, and the menu is back on the next start of the car. Turning it on again is deleting cds_off from the menu's
 // settings folder - and a reinstall or an uninstall clears it with everything else.
-void cdsStart(bmw::PluginApp *self) {
-  if (flagGet(kCdsOff)) {
-    logLine("CarPlayMenu: CDS: off (cds_off)");
-    return;
+//
+// 상허니 (log of 2027-01-01 17:41: no speed, no gear, no driving mode the whole evening, and no crash among the head unit's dumps; 2027-01-02 13:13 "차 정보
+// 읽기가 안될 때 복구하는 방법은 없어?"): a start that ends within 30 s is mostly the ignition switched off again, so nothing in here is for good any more.
+// One or two of them in a row change nothing. From the third on the car is read a minute after the start (cds_late), which a short start never reaches.
+// Only where that too ends within 30 s it is off, for two starts, and then tried again a minute after the start. 30 s lived through clear it all; "Restart
+// head unit" in the menu or an install (usb.sh) does too. 0 = not at this start, 1 = now, 2 = in a minute
+int cdsHow() {
+  const bool wasOff = flagGet(kCdsOff), tried = flagGet(kCdsTry);
+  if (offStands(kCdsOff, 2)) {
+    logLine("CarPlayMenu: CDS: off at this start (cds_off); tried again after two starts, or by Restart head unit in the menu");
+    return 0;
   }
-  if (flagGet(kCdsTry)) {
+  unlink(kCdsTry);
+  if (wasOff) {
+    flagSet(kCdsLate, true);
+  } else if (tried && flagGet(kCdsLate)) {
     flagSet(kCdsOff, true);
-    unlink(kCdsTry);
-    logLine("CarPlayMenu: CDS: the last start did not survive 30 s - CDS is off from now on (cds_off). The menu, the USB update,");
-    logLine("CarPlayMenu: CDS: the logs and the uninstall are untouched. Delete cds_off in the settings folder to try again.");
-    return;
+    logLine("CarPlayMenu: CDS: a start a minute late did not survive 30 s either: off for this start and two more (cds_off). The menu,");
+    logLine("CarPlayMenu: CDS: the USB update, the logs and the uninstall are untouched.");
+    return 0;
+  } else if (tried) {
+    const bool second = flagGet(kCdsFail1), third = flagGet(kCdsFail2);
+    flagSet(third ? kCdsLate : second ? kCdsFail2 : kCdsFail1, true);
+    logLine("CarPlayMenu: CDS: the last start ended within 30 s (the ignition?): on again");
   }
-  if (flagGet(kWakeTry)) {
+  if (!flagGet(kCdsLate)) return 1;
+  logLine("CarPlayMenu: CDS: the last starts were short: the car is read in a minute (cds_late)");
+  return 2;
+}
+void cdsStart(bmw::PluginApp *self) {
+  const int how = cdsHow();
+  if (!how) return;
+  if (offStands(kWakeTry, 2)) {
     g_wakeBarred = true;
-    logLine("CarPlayMenu: CDS: the last empty message was not survived: none any more (cds_wake_try)");
+    logLine("CarPlayMenu: CDS: the last empty message was not survived: none at this start (cds_wake_try)");
   }
   hud::g_everySec = &everySec;
   if (flagGet(kTqTry)) {
@@ -3466,18 +3523,18 @@ void cdsStart(bmw::PluginApp *self) {
     g_stBarred = true;
     logLine("CarPlayMenu: CDS: the steering wheel gave no value before the last end: left out until the next start");
   }
-  if (flagGet(kStStall)) {
+  if (offStands(kStStall, 5)) {
     g_stBarred = true;
     logLine("CarPlayMenu: CDS: the steering wheel is left out (cds_st_stall): tick its row again to try");
   }
-  if (flagGet(kGStall)) {
+  if (offStands(kGStall, 5)) {
     g_gBarred = true;
     logLine("CarPlayMenu: CDS: the G values are left out (cds_g_stall): tick their row again to try");
   }
   g_cdsAdd = (CdsAddFn)cdsSym("_ZN3bmw9PluginApp33cdsAddPropertyChangedEventHandlerERNS_11BasicStringIcEEjRKNS_8DelegateIbRKNS1_ItEEvvvEE");
   g_cdsPost = (PostFn)cdsSym("_ZN3bmw9PluginApp4postEPNS_8RunnableEj");
   g_cdsRemove = (CdsRemoveFn)cdsSym("_ZN3bmw9PluginApp36cdsRemovePropertyChangedEventHandlerERNS_11BasicStringIcEE");
-  if (flagGet(kAskTry)) {   // the HMI did not survive it once: never again
+  if (offStands(kAskTry, 2)) {   // the HMI did not survive it once: not for two starts
     g_askBarred = true;
     logLine("CarPlayMenu: CDS: asking anew is left out (cds_ask_try)");
   }
@@ -3500,6 +3557,7 @@ void cdsStart(bmw::PluginApp *self) {
   g_kickVtbl[4] = (void *)&kickRun;
   g_kick.vptr = g_kickVtbl + 2;
   g_kickOn = guardIn(kKickTry, kKickOnce, kKickOff, "Looper kick");
+  if (how == 2) { g_cdsWait = true; return; }   // everySec, a minute from now
   flagSet(kCdsTry, true);     // cleared by the first table, 30 s of live callbacks later
   g_cdsPost(self, &g_cdsRun, 1500);
 }
@@ -3601,7 +3659,7 @@ bool appOnInit(bmw::PluginApp *self) {
                                 onFill,       onBlink, onHudDbg, onDbg, onTime, onOffNavi,
                                 onCompass,    onSong, onBitmap,
                                 onIdle,       onIdleRoad, onIdleClock, onIdleDate, onIdleComp, onIdleSong, onSdLog, onIdleProbe, onOverlay, onPipProbe,
-                                onScrProbe, onNavDump, onPipOn, onPipLane, onPipSong, onPipRpm, onPipBmw, onPipLimit, onPipLow, onPipLowIdle, onPipDate, onPipRoad, onPipPark, onPipSport, onPipSportRoute, onVoice, onPipG, onPipAr, onRowPIPNEXT, onRowPIPETA, onRowPIPBAR, onRowPIPGEAR, onRowARLANE, onRowARGULL, onRowARMOVE, onRowARNEXT, onRowARETA, onRowLEAD, onRowSOLO, onIdleAr, onParkAr, onRowARBEND, onRowARROAD, onRowARSIDE, onRowBELOW, onRowARLINE, onRowTURN70, onRowMAPEND, onRowMAPTURN, onRowARMAPEND, onRowARMAPTURN, onPipMap, onIdleMap };
+                                onScrProbe, onNavDump, onPipOn, onPipLane, onPipSong, onPipRpm, onPipBmw, onPipLimit, onPipLow, onPipLowIdle, onPipDate, onPipRoad, onPipPark, onPipSport, onPipSportRoute, onVoice, onPipG, onPipAr, onRowPIPNEXT, onRowPIPETA, onRowPIPBAR, onRowPIPGEAR, onRowARLANE, onRowARGULL, onRowARMOVE, onRowARNEXT, onRowARETA, onRowLEAD, onRowSOLO, onIdleAr, onParkAr, onRowARBEND, onRowARROAD, onRowARSIDE, onRowBELOW, onRowARLINE, onRowTURN70, onRowMAPEND, onRowMAPTURN, onRowARMAPEND, onRowARMAPTURN, onPipMap, onIdleMap, onRowWHITE };
   // v1.9.06: one handler for every row of g_options (v1.9.05 added two rows and no handlers: they did nothing in the car)
   static_assert(sizeof stubs / sizeof stubs[0] == OPT_N, "a handler for every option row");
   static const Stub sens[3] = { onSensLow, onSensMid, onSensHigh };

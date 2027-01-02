@@ -637,6 +637,18 @@ void readCar(u32 now) {
 
 struct State { u32 t; int bmw, have, known, type, angle, side, dist, nl, gen, warn, warnLive, fnavReg; u32 eta, songSeq, warnAgo; int laneSt[8], laneAng[8], laneNa[8], laneDir[8][3], laneHl[8], roadfb, rs; char song[96], artist[96], road[128], nroad[64]; u32 rem; int nx, ntype, nangle, nside, nstep; int fnav; char warnS[48]; int warnBar; char warnD[16]; };
 alignas(8) State g_st;
+// 상허니 (the drive to 해솔 of 2027-01-01 played again, 11:41:05; the one to 샛별, 13:45:08): TMAP tells its next step first and the metres to it after that, 20 ms
+// later as a rule, 2 s once when the head unit stood still: "arrival, 0 m" with 7.7 km to go. Until then the metres are those told with the step before (nstep)
+void newStep(State &s) {
+  alignas(8) static State w; alignas(8) static int own;      // the state as it came; the new step's metres, 0: its own are there
+  const auto one = [](const char *a, const char *b) { u32 i = 0; while (i < 60 && a[i] && a[i] == b[i]) i++; return i >= 60 || a[i] == b[i]; };
+  const bool same = w.have && w.type == s.type && one(w.road, s.road);
+  if (!s.have || !s.known) own = 0;
+  else if (!same) own = w.have && w.nx && w.ntype == s.type && one(w.nroad, s.road) && w.dist <= 60 && s.dist <= w.dist && w.nstep > s.dist + 100 ? w.nstep : 0;
+  else if (own && s.dist > w.dist + 30) own = 0;
+  w = s;
+  if (own) s.dist = own;
+}
 bool readState() {
   alignas(8) static char b[2200];
   if (readFile(kStateF, b, sizeof b) <= 0)
@@ -703,6 +715,7 @@ bool readState() {
   }
   if (!end)
     return false;
+  newStep(s);
   g_st = s;
   return true;
 }
@@ -964,7 +977,11 @@ struct TurnEnd {
   int back;               // v4.0 of 12-30 evening: cm driven since the wheel came back
   int cur;                // the wheel now, 1/10 degree, without its side
   int hHead, hCm, hStr;   // since the guided turn was reached: turned (1/100 degree, + right), cm driven, the last of them with the wheel straight
-  void passed() { st = 0; back = hHead = hCm = hStr = 0; }
+  bool ring;              // since then the wheel was over to the left: in a roundabout's ring
+  // 상허니 (2027-01-02 14:42 "1월 1일 해솔항 시장 갈때 회전교차로 돌때 느렸어"): a roundabout's end was read from nothing but 60 m or 12 s, as no angle is the same in two of
+  // them. Round it the wheel is to the left; out of it, and 8 m straight on, it is driven. Where the wheel never went left (out at the first street): 40 m on
+  bool ringOver(bool gone) const { return gone && hStr >= 800 && hCm >= (ring ? 2000 : 4000); }
+  void passed() { st = 0; back = hHead = hCm = hStr = 0; ring = false; }
   bool at;                // when the wheel came back the guided turn was passed or 10 m off at most: a bend shortly before it is not it
   void step(int vCm, int headE4, bool still, int steer, bool here, u32 now) {
     const u32 dt = t && now - t < 1500 ? now - t : 0;
@@ -975,8 +992,8 @@ struct TurnEnd {
     const int a = steer < 0 ? -steer : steer, way = steer < 0 ? 1 : -1;
     cur = a;
     const int cm = still ? 0 : vCm * (int)dt / 1000;
-    if (!here) hHead = hCm = hStr = 0;
-    else { hCm += cm; hStr = a <= 150 ? hStr + cm : 0; }
+    if (!here) { hHead = hCm = hStr = 0; ring = false; }
+    else { if (steer >= 250 && !still) ring = true; hCm += cm; hStr = a <= 150 ? hStr + cm : 0; }
     back = st == 2 ? back + cm : 0;
     if (st == 2 && still) tEnd += dt;           // v5.0: standing in the middle of a turn is no time gone by
     if (st == 2 && now - tEnd > 6000) st = 0;
@@ -1197,7 +1214,8 @@ void inputs(pipdraw::Inputs &in, u32 now) {
     ri.sportFirst = in.sport && g_sportFirst;
     ri.holdM = g_ar && !g_arNoReal && !g_arStill ? g_asideM : 0;
     const bool arReal = g_ar && !g_arNoReal && !g_arStill;
-    ri.turnDone = arReal && g_move.full && now - g_move.t < 1000;   // v3.0
+    const bool inRing = rules.rTurn == pipdraw::T_ROUND_R || rules.rTurn == pipdraw::T_ROUND_L || rules.rTurn == pipdraw::T_ROUND_S;
+    ri.turnDone = arReal && g_move.full && !inRing && now - g_move.t < 1000;   // v3.0; 상허니 (2027-01-02): not in a roundabout, where the car turns that far on its way round
     alignas(8) static u32 tOver;                 // v4.9
     {
       const bool halt = g_carStale || c.speed <= 0;
@@ -1207,13 +1225,15 @@ void inputs(pipdraw::Inputs &in, u32 now) {
       const int side = u ? -1 : way < 0 || way == 2 ? 0 : way > 2 ? 1 : -1;
       const bool plain = u || rules.rTurn == pipdraw::T_RIGHT || rules.rTurn == pipdraw::T_LEFT || rules.rTurn == pipdraw::T_SHARP_R || rules.rTurn == pipdraw::T_SHARP_L ||
                          ((rules.rTurn == pipdraw::T_SLIGHT_R || rules.rTurn == pipdraw::T_SLIGHT_L) && !g_onBridge);
-      const bool over = plain && g_turnEnd.over(side, u ? 13000 : way == 1 || way == 3 ? 2500 : 6000, now, c.cmS > 0 ? c.cmS : c.speed > 0 ? c.speed * 28 : 0, rules.holding);
+      const bool over = inRing ? g_turnEnd.ringOver(rules.holding) : plain && g_turnEnd.over(side, u ? 13000 : way == 1 || way == 3 ? 2500 : 6000, now, c.cmS > 0 ? c.cmS : c.speed > 0 ? c.speed * 28 : 0, rules.holding);
       if (!over) tOver = 0; else if (!tOver) tOver = now ? now : 1;
       g_move.quick = over ? side : 0;
       g_move.wheelOver = g_turnEnd.st == 1;
       g_move.before = g_turnEnd.st == 2 && !g_turnEnd.at && now - g_turnEnd.tEnd < 1300;
       // the AR picture glides to its end first (0.35 s); the usual one has nothing to glide
       if (over && (!arReal || now - tOver > 450)) ri.turnDone = true;
+      // 상허니 (the drive to 샛별 of 2026-12-31, 13:38:28): told to the right he drove to the left: the arrow stood for 6.3 s and 60 m more. Turned off the other way is done too
+      if (rules.holding && plain && !u && !inRing && side && g_turnEnd.over(-side, 6000, now, c.cmS > 0 ? c.cmS : c.speed > 0 ? c.speed * 28 : 0, true)) ri.turnDone = true;
     }
     int nearCm = 999;
     for (int i = 0; i < 8; i++) {
@@ -1295,8 +1315,9 @@ void inputs(pipdraw::Inputs &in, u32 now) {
       // v6.0 (the owner, 2026-12-21): the next turn under "다음", the route done as a bar, the road and the neighbourhood
       if (g.nx) {
         in.thenTurn = turnOfRaw(g.ntype, g.nangle, g.nside, g.nroad);
-        in.thenM = ro.dist + g.nstep - lead;
-        if (in.thenM < 0) in.thenM = 0;
+        // 상허니 (2027-01-02 07:22, a reader of the café: the phone says "3.3 km, then 452 m", the HUD said 3.3 and 3.8 km): from this turn to the next one, as
+        // the phone's own list; until then from the car
+        in.thenM = (int)g.nstep > 0 ? (int)g.nstep : 0;
       }
       {
         // the longest route left since the route began is its length; a new route starts the bar again (g_total = 0 below)
@@ -1511,7 +1532,11 @@ void inputs(pipdraw::Inputs &in, u32 now) {
     const bool all = guide ? g_mapMode : idle && g_idleMap, end = in.ar ? g_arMapEnd : g_mapEnd, turn = in.ar ? g_arMapTurn : g_mapTurn;
     const auto way = [](int t) { switch (t) { case pipdraw::T_RIGHT: case pipdraw::T_SHARP_R: return 90; case pipdraw::T_LEFT: case pipdraw::T_SHARP_L: return -90; case pipdraw::T_UTURN: return 180;
       case pipdraw::T_SLIGHT_R: case pipdraw::T_FORK_R: case pipdraw::T_KEEP_R: case pipdraw::T_EXIT_R: return 35; case pipdraw::T_SLIGHT_L: case pipdraw::T_FORK_L: case pipdraw::T_KEEP_L: case pipdraw::T_EXIT_L: return -35; } return 0; };
-    minimap::Phone h = { guide && s.have && s.dist >= 0, way(turnOf(g)), s.dist, g.nx ? way(turnOfRaw(g.ntype, g.nangle, g.nside, g.nroad)) : 0, g.nx ? g.nstep : -1, (int)(s.rem > 9999999u ? 9999999u : s.rem) };
+    // 상허니 (2027-01-02 07:31 "미니맵모드에서 회전과 회전교차로 방향 표시가 잘 안되. 교차로 진입에서 끝나더라구"): a roundabout was told to the map as "no turn"
+    const auto said_ = [&way](int type, int angle, int turn) { return type == 6 || type == 7 || type == 19 || (type >= 28 && type <= 46) ? minimap::roundabout(angle, type >= 28 ? type - 27 : 0)
+      // 상허니 (2027-01-02 13:59 "비스듬한 왼쪽길 값이 안와?"): at some junctions TMAP sends the way out's angle with the step (0x5202, 11): a left or right of its own angle then
+      : (type == 1 || type == 2 || type == 47 || type == 48) && (angle < 0 ? -angle : angle) >= 20 && (angle < 0 ? -angle : angle) <= 150 && (angle < 0) == (type == 1 || type == 47) ? angle : way(turn); };
+    minimap::Phone h = { guide && s.have && s.dist >= 0, said_(g.type, g.angle, turnOf(g)), s.dist, g.nx ? said_(g.ntype, g.nangle, turnOfRaw(g.ntype, g.nangle, g.nside, g.nroad)) : 0, g.nx ? g.nstep : -1, (int)(s.rem > 9999999u ? 9999999u : s.rem) };
     // 상허니 (2026-12-31 17:56): the phone ends its route at the destination and the directions stand a few seconds longer: the map too, not the AR picture once more
     alignas(8) static minimap::Phone hWas; if (h.route) hWas = h; else if (guide && g_mini.atEnd) h = hWas;
     const int cm = g_carStale || c.speed <= 0 ? 0 : c.cmS > 0 ? c.cmS : c.speed * 28, gps = c.headE4 >= 0 && c.headE4 <= 3600000 ? c.headE4 / 625 : -1;
@@ -1521,6 +1546,7 @@ void inputs(pipdraw::Inputs &in, u32 now) {
     if (!guide && !all) g_mini.rest();
     const u32 took = nowMs() - t0; if (took > worst) worst = took;
     in.map = m; in.mapMode = all;
+    if (guide && !in.ar && !all && in.limitOn && in.limitKmh > 0 && in.speed > in.limitKmh) { g_gShown = true; g_arFast = true; }   // the arrow between red and white: 7 pictures a second
     if (m && cm > 0) { g_gShown = true; if (m->line && m->v->spot >= 0 && m->v->spot - m->s < 400) g_arFast = true; }
     const int kind = m ? m->kind : -1;
     if (kind != said) {                                                  // no place in the log
@@ -1801,7 +1827,7 @@ void stallShot(const char *what, u32 ms, bool libs, bool once) {
            "D=/var/opt/hmi/data/rw/carplaymenu; [ -d $D ] || D=/fs/sda1/opt/hmi/data/ID5/carplaymenu; mkdir -p $D/logs; F=$D/logs/cpa-stall.log; %s"
            "set -- $(df -k -P $D 2>/dev/null | grep -v ilesystem); [ \"${4:-0}\" -gt 51200 ] || { rm -f $R; exit 0; }; "
            "set -- $(ls -ld $F 2>/dev/null); [ \"${5:-0}\" -gt 200000 ] && mv -f $F $F.1; "
-           "{ echo \"== CPA_own v4.4 %s: %u ms ==\"; date; "
+           "{ echo \"== CPA_own v4.5 %s: %u ms ==\"; date; "
            "T=/dev/shmem/cpa-stall.txt; pidin -p HmiMain3D -F \"%%b %%h %%p %%J %%B %%K\" > $T; echo \"-- threads\"; cat $T; "
            "echo \"-- backtrace\"; pidin -p HmiMain3D backtrace; "
            "pidin -p HmiMain3D regs >> $T; echo \"== done\" >> $T; %s date; echo \"== end ==\"; } >> $F 2>&1 < /dev/null; rm -f $R",
@@ -2034,7 +2060,7 @@ void run() {
     g_clock = (int (*)(int, Ts *))dlsym(dlopen("libc.so.3", 2), "clock_gettime");
   if (!g_clock)
     return;
-  logLine("pip: CPA_own PiP loop start (v4.4)");
+  logLine("pip: CPA_own PiP loop start (v4.5)");
   // v5.9 (the owner, 2026-12-24 12:56: "주행 끝에 종료 화면은 하지 말자"; the HUD goes dark with the ignition anyway): the ending screen of
   // v5.0..5.8, its way sums and their file are gone
   for (int i = 0; i < 2; i++) {
@@ -2138,15 +2164,16 @@ void run() {
             { "kombi_pip_next_off", &g_noNext }, { "kombi_pip_eta_off", &g_noEta }, { "kombi_pip_bar_off", &g_noBar }, { "kombi_pip_gear_off", &g_noGear },
             { "kombi_ar_lanes_off", &g_arNoLanes }, { "kombi_ar_gulls_off", &g_arNoGulls }, { "kombi_ar_still", &g_arStill },
             { "kombi_ar_next_off", &g_arNoNext }, { "kombi_ar_eta_off", &g_arNoEta }, { "kombi_ar_road_off", &g_arNoRoad }, { "kombi_lead_off", &g_noLead }, { "kombi_solo_off", &g_noSolo }, { "kombi_ar_bend_off", &g_arNoBend }, { "kombi_ar_side_off", &pipdraw::g_arNoSide }, { "kombi_lanes_below", &g_below }, { "kombi_ar_line", &g_arLine }, { "kombi_pip_turn_small", &g_smallTurn },
-            { "kombi_map_end", &g_mapEnd }, { "kombi_map_turn", &g_mapTurn }, { "kombi_ar_map_end", &g_arMapEnd }, { "kombi_ar_map_turn", &g_arMapTurn } };
+            { "kombi_map_end", &g_mapEnd }, { "kombi_map_turn", &g_mapTurn }, { "kombi_ar_map_end", &g_arMapEnd }, { "kombi_ar_map_turn", &g_arMapTurn },
+            { "kombi_white_text", &pipdraw::g_whiteText } };
           u32 mask = 0;
           alignas(8) static u32 last;
           for (u32 i = 0; i < sizeof kRows / sizeof kRows[0]; i++) { *kRows[i].v = cfgHas(kRows[i].f); if (*kRows[i].v) mask |= 1u << i; }
           // v4.5 (the owner, 18:55: "굽은길에서 휘어짐하고 실제 움직임에 맞춤을 합쳐줘"): one row for both
           g_arNoReal = g_arNoBend;
           if (!cfgRead || mask != last) {
-            alignas(8) char m[330];
-            snprintf(m, sizeof m, "pip: menu: items off %03x (usual next eta bar gear, AR lane gull move next eta road; 20 m lead; without CarPlay; AR as the car moves; AR lanes beside; lanes under the picture 4000 = on; AR road and song 8000 = on; the usual mode's turn at 70 %% 10000 = on; mini map: usual end 20000 turn 40000, AR end 80000 turn 100000 = on)", mask);
+            alignas(8) char m[370];
+            snprintf(m, sizeof m, "pip: menu: items off %03x (usual next eta bar gear, AR lane gull move next eta road; 20 m lead; without CarPlay; AR as the car moves; AR lanes beside; lanes under the picture 4000 = on; AR road and song 8000 = on; the usual mode's turn at 70 %% 10000 = on; mini map: usual end 20000 turn 40000, AR end 80000 turn 100000 = on; grey words white 200000 = on)", mask);
             logLine(m);
           }
           last = mask;

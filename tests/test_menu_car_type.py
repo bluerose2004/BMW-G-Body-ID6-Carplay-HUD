@@ -83,7 +83,7 @@ class MenuCarType(unittest.TestCase):
         self.assertEqual([c.get('action') for c in hud.find("hmiStates/hmiState[@id='159']/components")],
 ['1947', '1954', '770', '780'])  # v4.1: guidance modes, common, usual mode, AR mode
         for page, rows in (('1900', ['1910', '1920', '1930']), ('1902', ['760', '672', '2120']), ('1913', ['830', '822', '2130']), ('1923', ['838', '846']),
-                           ('1901', [None, '798', '2012', '568', '572', '654', None, '806', '628', None, '636', '664', '644', None, '120', '147', '2220', '2200', '2030']), ('2204', ['2210']), ('2034', ['2050', '2040']),
+                           ('1901', [None, '798', '2012', '568', '572', '654', None, '806', '628', '2230', None, '636', '664', '644', None, '120', '147', '2220', '2200', '2030']), ('2204', ['2210']), ('2034', ['2050', '2040']),
                            ('772', [None, '556', '2070', '2080', '2090', '680', '688', '696', '576', None, '560', '612', '620', '704', None, '564', '604']),
                            ('782', [None, '712', '2004', '720', '1996', '736', '744', None, '752', '2060', '2100', '2110', None, '728', '814', '1970'])):
             for a in (app, hud):
@@ -231,7 +231,7 @@ class MenuCarType(unittest.TestCase):
         for n, f in (('OPT_PIPAR', 'kombi_pip_ar'), ('OPT_LEAD', 'kombi_lead_off'), ('OPT_SOLO', 'kombi_solo_off'), ('OPT_IDROAD', 'kombi_idle_ar'),
                      ('OPT_PARKROAD', 'kombi_park_ar'), ('OPT_ARBEND', 'kombi_ar_bend_off'), ('OPT_ARROAD', 'kombi_ar_road_off'), ('OPT_BELOW', 'kombi_lanes_below'), ('OPT_ARLINE', 'kombi_ar_line'), ('OPT_TURN70', 'kombi_pip_turn_small'), ('OPT_VOICE', 'kombi_voice')):
             self.assertEqual(got[n], f)
-        self.assertRegex(s, r'onRowLEAD, onRowSOLO, onIdleAr, onParkAr, onRowARBEND, onRowARROAD, onRowARSIDE, onRowBELOW, onRowARLINE, onRowTURN70, onRowMAPEND, onRowMAPTURN, onRowARMAPEND, onRowARMAPTURN, onPipMap, onIdleMap \}')
+        self.assertRegex(s, r'onRowLEAD, onRowSOLO, onIdleAr, onParkAr, onRowARBEND, onRowARROAD, onRowARSIDE, onRowBELOW, onRowARLINE, onRowTURN70, onRowMAPEND, onRowMAPTURN, onRowARMAPEND, onRowARMAPTURN, onPipMap, onIdleMap, onRowWHITE \}')
 
 
 if __name__ == '__main__':

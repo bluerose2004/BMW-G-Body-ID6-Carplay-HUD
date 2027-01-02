@@ -1,4 +1,4 @@
-# CarPlay HUD for BMW G-body cars with iDrive 6 (CPA_own v4.4)
+# CarPlay HUD for BMW G-body cars with iDrive 6 (CPA_own v4.5)
 
 [한국어](README.md) · **English**
 
@@ -15,6 +15,8 @@ A personal project that draws iPhone CarPlay directions (TMAP and others) as pic
 > - **The road data covers South Korea only.** The mini map, and the overpasses, underpasses and tunnels taken from the map, do not work elsewhere.
 > - **Words on the HUD are in Korean**, such as "다음" (next), "잔여" (time left) and "평균" (average). The settings menu also has English text.
 > - The program was made and tested with TMAP in Korea. Other CarPlay navigation apps may send less information.
+
+> **If you use v4.4, please update to v4.5.** In v4.4, one start that ended within 30 seconds switched off everything drawn from the car's own data (gear, reversing view, speed) until the next install. v4.5 switches it back on by itself.
 
 ## Features
 
@@ -77,20 +79,20 @@ Only the first install needs a cable. After that, a USB stick is enough for upda
 
 ### 2. Download
 
-Get the zip of the newest release from [Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases) and unzip it. You get a folder with the version in its name, such as `CPA_own_v4.4`. Use the name of the version you downloaded in the steps below.
+Get the zip of the newest release from [Releases](https://github.com/bluerose2004/BMW-G-Body-ID6-Carplay-HUD/releases) and unzip it. You get a folder with the version in its name, such as `CPA_own_v4.5`. Use the name of the version you downloaded in the steps below.
 
 ### 3. Install
 
 **Mac or Linux:** connect the cable and run this in the folder where you unzipped it.
 
 ```bash
-cd CPA_own_v4.4
+cd CPA_own_v4.5
 sh carplay-advanced.sh install --hud --dry-run    # only checks, changes nothing
 sh carplay-advanced.sh install --hud              # install if the check found no problem
 sh carplay-advanced.sh restart                    # restart the head unit
 ```
 
-**Windows or a phone:** copy the `CPA_own_v4.4` folder to the top of the USB stick, plug it into the car, and install over SSH. Follow [way 2 in the install guide](docs/install/INSTALL.md#way-2-usb-stick-and-ssh-an-ssh-app-on-a-phone-or-windows) step by step.
+**Windows or a phone:** copy the `CPA_own_v4.5` folder to the top of the USB stick, plug it into the car, and install over SSH. Follow [way 2 in the install guide](docs/install/INSTALL.md#way-2-usb-stick-and-ssh-an-ssh-app-on-a-phone-or-windows) step by step.
 
 If the check reports an error, do not install. Post the message in Issues.
 
@@ -112,7 +114,7 @@ Coming from another program, name the folder like this:
 
 | You use now | Folder name |
 |---|---|
-| CPA_own, or [PirouetteFlip's version](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb) (HUD-only install) | Leave it as `CPA_own_v4.4` |
+| CPA_own, or [PirouetteFlip's version](https://github.com/PirouetteFlip/bmw-evo-id6-carplay-advanced-6wb) (HUD-only install) | Leave it as `CPA_own_v4.5` |
 | [NEXTHUD](https://github.com/G30-ID6/NEXTHUD) (for iPhone) | Rename it to `nbtevo-carplay-advanced` |
 | [NEXTHUD-AA](https://github.com/sunyruru/nexthud-aa) (for Android Auto) | Cannot be updated from USB |
 
@@ -152,7 +154,7 @@ No laptop needed. Do this parked, with the ignition on.
 **Mac or Linux:** connect the cable and run this in the folder you installed from.
 
 ```bash
-cd CPA_own_v4.4
+cd CPA_own_v4.5
 sh carplay-advanced.sh uninstall
 sh carplay-advanced.sh restart
 ```

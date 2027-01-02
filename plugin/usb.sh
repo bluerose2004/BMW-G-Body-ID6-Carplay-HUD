@@ -254,6 +254,22 @@ nav_dump() {
   return 0
 }
 
+# 상허니 (2027-01-02 14:09 "100mb가 줄었어. 불필요한 파일, 로그 지워줘"): the logs of earlier starts go from the head unit once they are on a stick. Only
+# names of ours that end in .1 .. .4 or .old, only those the copy found whole there (ON_STICK); this start's logs stay, they are being written
+drop_old() {
+  sync 2>/dev/null
+  k=0
+  for f in $ON_STICK; do
+    case "$f" in
+      $KEEP/carplaymenu*.log.[1-4]|$KEEP/carplaymenu*.log.old|$KEEP/cpa-*.log.[1-4]|$KEEP/cpa-*.log.old|/var/iap/rghook.log.[1-4]) ;;
+      *) continue ;;
+    esac
+    rm -f "$f" 2>/dev/null && k=$((k + 1))
+  done
+  [ "$k" -gt 0 ] && log "copy: $k logs of earlier starts removed from the head unit (they are on the stick)"
+  return 0
+}
+
 copy_logs() {
   ts=$(stamp)
   n=0
@@ -265,6 +281,7 @@ copy_logs() {
       continue
     fi
     rm -f "$u/.cpa_test"
+    ON_STICK=
     # v1.5.02: and the kept ones (this boot's and the four before); rghook.log: five CarPlay sessions (names: log_name)
     for f in /var/iap/rghook.log /var/iap/rghook.log.1 /var/iap/rghook.log.2 /var/iap/rghook.log.3 /var/iap/rghook.log.4 \
              /dev/shmem/carplaymenu.log /dev/shmem/cpa-pip.log $ULOG $LOG \
@@ -303,6 +320,7 @@ copy_logs() {
         done
         if [ "$dup" = 1 ]; then
           same=$((same + 1))
+          [ "$(fsize "$u/$b")" -ge "${sz:-1}" ] 2>/dev/null && ON_STICK="$ON_STICK $f"
           continue
         fi
         [ "$dup" = grown ] && grown=$((grown + 1))
@@ -311,6 +329,8 @@ copy_logs() {
       fi
       if cp "$f" "$u/$b" 2>/dev/null; then
         n=$((n + 1))
+        sz=$(fsize "$f")
+        [ "${sz:-0}" -gt 0 ] && [ "$(fsize "$u/$b")" = "$sz" ] && ON_STICK="$ON_STICK $f"
       else
         log "copy: $f -> $u failed"
       fi
@@ -336,11 +356,12 @@ copy_logs() {
       [ -f "$KEEP/$f" ] || continue
       t=cpa_stall.log
       [ "$f" = cpa-stall.log.1 ] && t=cpa_stall_old.log
-      cp "$KEEP/$f" "$u/$t" 2>/dev/null || true
+      cp "$KEEP/$f" "$u/$t" 2>/dev/null && [ "$(fsize "$u/$t")" = "$(fsize "$KEEP/$f")" ] && ON_STICK="$ON_STICK $KEEP/$f"
     done
     [ -f "${KEEP%/logs}/kombi_navdump" ] && nav_dump "$u"  # v4.5: the menu's "Test: copy the navigation program to USB"
     g=
     [ "$grown" -gt 0 ] && g=" ($grown longer than the copy there, replaced)"
+    [ $((n + same)) -gt 0 ] && drop_old
     [ "$n" -gt 0 ] && { result "ok $n files to $u$g, $same already there"; return 0; }
     [ "$same" -gt 0 ] && { result "ok 0 files to $u, all $same already there"; return 0; }
   done
@@ -428,17 +449,18 @@ update() {
     # v1.6.09: the copies of earlier versions go (each about 2.4 MB, nothing removed them); only after a good install, only folders
     # with a package's name in $DEST, never the one just installed
     gone=0
+    # 상허니 (2027-01-02 14:09): and the one just installed: nothing reads it again, and with the map it is 36 MB
     for o in $DEST/CPA_own* $DEST/G30-* $DEST/nbtevo*; do
-      if [ -d "$o" ] && [ "$o" != "$DEST/$name" ]; then
+      if [ -d "$o" ]; then
         if rm -rf "$o"; then
           gone=$((gone + 1))
-          log "update: earlier copy removed: ${o##*/}"
+          log "update: copy removed: ${o##*/}"
         else
-          log "update: earlier copy not removed: ${o##*/}"
+          log "update: copy not removed: ${o##*/}"
         fi
       fi
     done
-    log "update: $gone earlier copies removed from $DEST"
+    log "update: $gone copies removed from $DEST"
     # v1.9.09 (the owner, 2026-12-13): the head unit restarts by itself, at once, after a good install: the installer has ended and
     # the logs are copied (reboot_unit syncs first). After a failed one it does not, so the log on the stick can be read and the
     # unit keeps the version it had. USB_NO_REBOOT: tests only.
@@ -463,7 +485,7 @@ reboot_unit() {
   # v2.4: a restart that was asked for is not a failed start: boot.sh's counts (the PiP, the voice) begin anew, and a PiP it had
   # switched off is tried again. A start that dies by itself never comes through here.
   for c in /var/opt/hmi/data/rw/carplaymenu /fs/sda1/opt/hmi/data/ID5/carplaymenu; do
-    [ -d $c ] && rm -f $c/pip_try $c/pip_off $c/voice/try $c/mirror_try 2>/dev/null
+    [ -d $c ] && rm -f $c/pip_try $c/pip_off $c/cds_* $c/kick_* $c/voice/try $c/mirror_try 2>/dev/null
   done
   lib=$REMOVE_LIB  # v5.1: the copy remove_all made, its folder is gone
   for f in $PLUGIN/libcpreboot.so /fs/sda1/opt/hmi/data/ID5/Plugins/CarPlayMenu/libcpreboot.so; do

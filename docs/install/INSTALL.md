@@ -2,7 +2,7 @@
 
 **English is [below](#english).**
 
-릴리즈의 zip 하나(예: `CPA_own_v4.4.zip`)를 받아 풉니다. 풀면 `CPA_own_v4.4` 폴더가 나오고, 그 안에 설치 스크립트 `carplay-advanced.sh`와 설치 파일 폴더 `plugin/`이 있습니다. 아래에서 `v4.4`는 받은 버전으로 바꿔 읽으십시오.
+릴리즈의 zip 하나(예: `CPA_own_v4.5.zip`)를 받아 풉니다. 풀면 `CPA_own_v4.5` 폴더가 나오고, 그 안에 설치 스크립트 `carplay-advanced.sh`와 설치 파일 폴더 `plugin/`이 있습니다. 아래에서 `v4.4`는 받은 버전으로 바꿔 읽으십시오.
 
 > **처음이라면** [README의 처음 설치하기](../../README.md#처음-설치하기)를 먼저 읽으세요. G바디 iDrive 6에 순정 HUD가 있는 차가 대상입니다.
 
@@ -22,7 +22,7 @@ ENET 케이블로 컴퓨터와 차를 연결합니다. macOS는 케이블에 `16
 푼 폴더 안에서 실행합니다.
 
 ```bash
-cd CPA_own_v4.4
+cd CPA_own_v4.5
 sh carplay-advanced.sh install --hud --dry-run    # 점검과 계획만 보여 주고 아무것도 바꾸지 않음
 sh carplay-advanced.sh install --hud              # 설치
 ```
@@ -39,7 +39,7 @@ sh carplay-advanced.sh restart      # 헤드유닛 재시작
 
 ## 방법 2: USB와 SSH로 (휴대폰 SSH 앱 또는 Windows)
 
-1. 푼 `CPA_own_v4.4` 폴더를 USB 메모리 맨 위에 복사하고, USB를 차에 꽂습니다.
+1. 푼 `CPA_own_v4.5` 폴더를 USB 메모리 맨 위에 복사하고, USB를 차에 꽂습니다.
 2. 휴대폰 또는 Windows PC를 ENET 케이블(이더넷 어댑터)로 차에 연결하고 `root@169.254.199.99`에 SSH로 접속합니다.
    - 휴대폰: SSH 앱으로 접속합니다.
    - Windows 10·11: PowerShell에서 아래처럼 접속합니다. 헤드유닛 SSH가 오래된 방식(ssh-rsa, hmac-sha1)만 써서 옵션이 필요합니다.
@@ -78,10 +78,10 @@ sh carplay-advanced.sh restart      # 헤드유닛 재시작
 
    ```sh
    mkdir -p /fs/sda1/opt/cpa-own
-   cp -r /mnt/umass01200t12/CPA_own_v4.4 /fs/sda1/opt/cpa-own/
-   cd /fs/sda1/opt/cpa-own/CPA_own_v4.4
-   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.4/plugin --kind id6 --mode hud --dry-run
-   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.4/plugin --kind id6 --mode hud
+   cp -r /mnt/umass01200t12/CPA_own_v4.5 /fs/sda1/opt/cpa-own/
+   cd /fs/sda1/opt/cpa-own/CPA_own_v4.5
+   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.5/plugin --kind id6 --mode hud --dry-run
+   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.5/plugin --kind id6 --mode hud
    ```
 
    `--dry-run`이 붙은 줄은 점검만 합니다. 문제가 없다고 나오면 마지막 줄을 실행합니다.
@@ -141,7 +141,7 @@ v4.4부터 됩니다. `설정 → 공통 설정 → 이전 버전으로 되돌�
 - **방법 2나 3으로 설치했으면**: 설치할 때처럼 SSH로 접속해 hu-omap으로 들어간 뒤(프롬프트 `#`), 헤드유닛 안의 설치 폴더에서 실행합니다. `--payload`, `--kind`, `--mode`는 필요 없습니다. 폴더 이름은 설치한 버전에 맞게 바꾸십시오(예: `CPA_own_v1.9`).
 
   ```sh
-  cd /fs/sda1/opt/cpa-own/CPA_own_v4.4
+  cd /fs/sda1/opt/cpa-own/CPA_own_v4.5
   sh carplay-advanced.sh uninstall
   ```
 
@@ -172,7 +172,7 @@ v4.4부터 됩니다. `설정 → 공통 설정 → 이전 버전으로 되돌�
 
 ## English
 
-Download one release zip (for example `CPA_own_v4.4.zip`) and unzip it. The `CPA_own_v4.4` folder holds the installer `carplay-advanced.sh` and the payload folder `plugin/`. Read `v4.4` below as the version you downloaded.
+Download one release zip (for example `CPA_own_v4.5.zip`) and unzip it. The `CPA_own_v4.5` folder holds the installer `carplay-advanced.sh` and the payload folder `plugin/`. Read `v4.4` below as the version you downloaded.
 
 > **New here?** Read [First install in the README](../../README.en.md#first-install) first. This is for G-body cars with iDrive 6 and the factory HUD.
 
@@ -190,7 +190,7 @@ The installer backs up every file before it replaces it. This build installs as 
 Connect the computer to the car with the ENET cable. macOS picks a `169.254.x.x` address by itself; on Linux set the wired connection's IPv4 method to "Link-Local Only".
 
 ```bash
-cd CPA_own_v4.4
+cd CPA_own_v4.5
 sh carplay-advanced.sh install --hud --dry-run    # every check and the plan, nothing changed
 sh carplay-advanced.sh install --hud              # install
 ```
@@ -199,7 +199,7 @@ The installer logs in over SSH, checks the head unit, shows what it will do and 
 
 ### Way 2: USB stick and SSH (an SSH app on a phone, or Windows)
 
-1. Copy the unzipped `CPA_own_v4.4` folder to the top of a USB stick and plug it into the car.
+1. Copy the unzipped `CPA_own_v4.5` folder to the top of a USB stick and plug it into the car.
 2. Connect the phone or a Windows PC to the car with the ENET cable (through an Ethernet adapter) and open an SSH session to `root@169.254.199.99`.
    - Phone: an SSH app.
    - Windows 10 / 11: PowerShell's built-in SSH. The head unit offers only the old `ssh-rsa` host key and old MACs (`hmac-sha1`), so allow them:
@@ -232,10 +232,10 @@ The installer logs in over SSH, checks the head unit, shows what it will do and 
 
    ```sh
    mkdir -p /fs/sda1/opt/cpa-own
-   cp -r /mnt/umass01200t12/CPA_own_v4.4 /fs/sda1/opt/cpa-own/
-   cd /fs/sda1/opt/cpa-own/CPA_own_v4.4
-   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.4/plugin --kind id6 --mode hud --dry-run
-   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.4/plugin --kind id6 --mode hud
+   cp -r /mnt/umass01200t12/CPA_own_v4.5 /fs/sda1/opt/cpa-own/
+   cd /fs/sda1/opt/cpa-own/CPA_own_v4.5
+   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.5/plugin --kind id6 --mode hud --dry-run
+   sh carplay-advanced.sh install --payload /fs/sda1/opt/cpa-own/CPA_own_v4.5/plugin --kind id6 --mode hud
    ```
 
    The `--dry-run` line only checks. Run the last line when it reports no problem.
@@ -280,7 +280,7 @@ One command removes it all: `sh carplay-advanced.sh uninstall`. It does not go b
 - **Installed with way 2 or 3**: log in over SSH as for the install, go to hu-omap (a `#` prompt) and run it in the folder on the head unit; no `--payload`, `--kind` or `--mode`. Use your version's folder name (`CPA_own_v1.9`, ...):
 
   ```sh
-  cd /fs/sda1/opt/cpa-own/CPA_own_v4.4
+  cd /fs/sda1/opt/cpa-own/CPA_own_v4.5
   sh carplay-advanced.sh uninstall
   ```
 

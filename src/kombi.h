@@ -67,7 +67,7 @@ int (*g_debug)(void) = 0;  // switch debug_log (rg_debug_log): the per-maneuver 
 // and its street (TextResource idx 0). The instrument cluster draws nothing at all. Maneuver 1 (a "then" turn) and model 17's
 // distance-left cell are taken and never shown, at 300 m and at 50 m alike. So the street is the one cell there is, and these two
 // share it: a new song's title for 5 s, and otherwise the time in front of the street.
-const char *const kVersion = "CPA_own v4.4";
+const char *const kVersion = "CPA_own v4.5";
 int (*g_song)(char *, char *, unsigned, unsigned *) = 0;  // rghook.c rg_song: title, artist, a change count
 u32 (*g_utc)(void) = 0;                                   // the head unit's clock, UTC seconds; 0 = not set
 void (*g_d1_build)(const char *) = 0;                     // one line a maneuver saying what went out (debug_log only)
@@ -554,10 +554,10 @@ inline u32 laneCodes(const Lanes &l, u32 i, u8 *out) {
 // known place that says which. So a lane to take goes with all its ways only as one of those pairs, else with the way to drive alone
 inline void onlyTheWay(Lanes &l, u32 i) {
   if (l.kind[i] != kLaneTake || !l.extraCount[i]) return;
-  const u8 a = l.arrow[i], b = l.extra[i][0];
-  const bool pair = l.extraCount[i] == 1 && (((a == kStraight || b == kStraight) && (a == kLeft || b == kLeft || a == kRight || b == kRight)) ||
-                                             (a == kLeft && b == kUturnLeft) || (a == kUturnLeft && b == kLeft));
-  if (!pair) l.extraCount[i] = 0;
+  // 상허니 (2027-01-02 13:59 "직좌에서 직진 켜졌는데 좌회전으로 표시되었어"; the log: "2/0/-90", sent as [1,6]; 19:05 "직우같은 경우 티맵에 직진으로 표시가 되어도", "2/0/90",
+  // sent as [7,1]): also in the factory's own pairs one of the two stands out, not the one to drive, and the codes are the same whichever that is. A lane
+  // to take goes with the arrow to drive alone; the others keep all theirs
+  l.extraCount[i] = 0;
 }
 inline bool sameLaneDirections(const Lanes &a, u32 i, const Lanes &b, u32 j) {
   u8 x[5], y[5];

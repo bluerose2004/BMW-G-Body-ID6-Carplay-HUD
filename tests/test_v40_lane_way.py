@@ -1,10 +1,10 @@
-"""2026-12-30, 상허니: a lane to take goes to the KOMBI with several arrows only as a pair the factory draws; else with the way to drive alone."""
+"""2026-12-30, 상허니: a lane to take goes to the KOMBI with several arrows with the way to drive alone (until 2 January 2027 the factory's own pairs went whole)."""
 import os, re, subprocess, tempfile, unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = open(os.path.join(HERE, 'src/kombi.h'), encoding='utf-8').read()
 CASES = [  # kind (1 take, 2 other), arrow, other ways -> how many others stay
-    (1, 'kHalfRight', ['kLeft'], 0), (1, 'kStraight', ['kLeft'], 1), (1, 'kLeft', ['kStraight'], 1), (1, 'kStraight', ['kRight'], 1), (1, 'kRight', ['kStraight'], 1),
-    (1, 'kLeft', ['kUturnLeft'], 1), (1, 'kLeft', ['kUturnLeft', 'kStraight'], 0), (1, 'kStraight', ['kHalfLeft'], 0), (1, 'kRight', ['kHalfRight'], 0),
+    (1, 'kHalfRight', ['kLeft'], 0), (1, 'kStraight', ['kLeft'], 0), (1, 'kLeft', ['kStraight'], 0), (1, 'kStraight', ['kRight'], 0), (1, 'kRight', ['kStraight'], 0),
+    (1, 'kLeft', ['kUturnLeft'], 0), (1, 'kLeft', ['kUturnLeft', 'kStraight'], 0), (1, 'kStraight', ['kHalfLeft'], 0), (1, 'kRight', ['kHalfRight'], 0),
     (1, 'kHalfRight', [], 0), (2, 'kLeft', ['kHalfRight'], 1)]
 class Way(unittest.TestCase):
     def test_pairs(self):
