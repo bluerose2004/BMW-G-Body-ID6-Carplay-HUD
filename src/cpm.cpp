@@ -1921,7 +1921,7 @@ const bool kHudOnly = false;
 #endif
 inline bool inHudMenu(int i) {
   return i == OPT_HUD || i == OPT_DBG || i == OPT_TIME || i == OPT_OFFNAVI || i == OPT_COMPASS || i == OPT_SONG ||
-         i == OPT_BITMAP || (i >= OPT_IDLE && i <= OPT_IDLEMAP);  // v3.8: the idle rows are a cluster thing: both menus
+         i == OPT_BITMAP || i >= OPT_IDLE;  // v3.8: the idle rows are a cluster thing: both menus; 상허니 (2027-01-02 21:21 "옵션이 선택 안됨"): all from there on, kombi_white_text came after the last named here
                                                                 // v1.1: fill, blink
                                                                                                                  // and colour left
 }
